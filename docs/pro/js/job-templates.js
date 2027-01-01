@@ -1518,8 +1518,14 @@
     const k = Math.sqrt(sqft / (Number(own.rawSqft) || sqft));
     const pitch = Number(m.garagePitch) >= 0 && m.garagePitch !== '' && m.garagePitch != null ? Number(m.garagePitch) : 6;
     const eng = perSqEngine();
+    const pitchWaste = eng ? eng.wasteFactorForPitch(pitch / 12) : 1.15;
+    // The garage's own waste percent, when one was typed (2026-12-29). Never below
+    // the pitch's own, the same rule as the house (J-052).
+    const typed = Number(m.garageWastePct), typedWaste = typed > 0 && typed <= 100 ? Math.round((100 + typed) * 100) / 10000 : 0;
     const out = Object.assign({}, own, { rawSqft: sqft, pitch: pitch, stories: 1, cutUpRoof: false,
-      waste: eng ? eng.wasteFactorForPitch(pitch / 12) : 1.15, tearOffLayers: Number(m.tearOffLayers) || 1 });
+      waste: typedWaste > pitchWaste ? typedWaste : pitchWaste, tearOffLayers: Number(m.tearOffLayers) || 1 });
+    if (typedWaste > pitchWaste) out.wasteTyped = true;
+    else if (typedWaste && typedWaste < pitchWaste) out.wasteLow = typed;
     ['ridgeLf', 'eaveLf', 'rakeLf', 'hipLf', 'valleyLf', 'wallLf'].forEach(x => { out[x] = Math.round((Number(own[x]) || 0) * k); });
     return out;
   }
@@ -1888,7 +1894,7 @@
       if (garageM) {
         garageSq = eng.calculatePerSq({ tier: settings.tier, mode: 'cash', county: county, noPermit: true, dumpFeeOverride: 0, matDeliveryOverride: 0,
           rawSqft: garageM.rawSqft, pitch: garageM.pitch + '/12', stories: 1, tearOffLayers: garageM.tearOffLayers,
-          smallBuilding: true, besideHouse: true });
+          smallBuilding: true, besideHouse: true, ...(garageM.wasteTyped ? { wasteFactorOverride: garageM.waste } : {}) });
         garageSq.garage = true;
         lineItems.unshift(packageLine(garageSq, settings.tier));
       }
@@ -1941,7 +1947,10 @@
       // A house and a garage are picked: is the garage's own roof size still missing?
       garageOpen: garageAsk && !garageSized,
       garageRoof: garageM ? { sqft: Math.round(garageM.rawSqft), pitch: garageM.pitch,
-        sq: Math.round(garageM.rawSqft * garageM.waste) / 100 } : null,
+        sq: Math.round(garageM.rawSqft * garageM.waste) / 100,
+        ...(garageM.wasteTyped ? { waste: garageM.waste } : {}) } : null,
+      // A garage waste percent typed under its pitch's own: what was typed and what is priced.
+      ...(garageM && garageM.wasteLow ? { garageWasteLow: { typed: garageM.wasteLow, priced: Math.round((garageM.waste - 1) * 100) } } : {}),
       garageRetail: garageSq ? garageSq.subtotal : null,
       // The per-square quote behind the roof package line, or null.
       perSq: perSq ? { tier: perSq.tier, rate: perSq.rate, sq: perSq.sq, waste: perSq.waste, subtotal: perSq.subtotal,
@@ -2100,6 +2109,9 @@
       deckRule:        1,
       // The garage priced beside the house: its own size, for the crew sheet and the hours.
       ...(resolved.garageRoof ? { garageRoof: resolved.garageRoof } : {}),
+      // Where the measurements came from, and who changed a waste percent (measure-format.js; switch off = neither).
+      ...(meta.measureSource ? { measureSource: meta.measureSource } : {}),
+      ...(Array.isArray(meta.wasteLog) && meta.wasteLog.length ? { wasteLog: meta.wasteLog } : {}),
       qtyRules:        ctx.qtyRules || window.EstimateLogic.QTY_RULES,
       autoCodes:       est.autoCodes || [],
       // Rows — classic shape (code/desc/qty/rate/total) + B-8 fields.
@@ -2622,7 +2634,7 @@
     }
     if (measurements && measurements.deckReplacePct != null) measurements.deckReplacePct = deckShare(measurements.deckReplacePct);
     // The builder holds one roof, so a garage typed here does not go with it.
-    if (measurements) { delete measurements.garageSqft; delete measurements.garagePitch; }
+    if (measurements) { delete measurements.garageSqft; delete measurements.garagePitch; delete measurements.garageWastePct; }
     if (garageBesideHouse(usedIds.map(get).filter(Boolean))) {
       warnings.push('The builder prices one roof: the garage roof is not in its price. Save the quote from Job Templates to price both.');
     }

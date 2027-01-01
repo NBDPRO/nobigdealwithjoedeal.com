@@ -404,6 +404,14 @@ async function saveLead(){
   };
   const _schedWinErr = _schedWinUI ? _schedWinUI.validate('l') : null;
   if (_schedWinErr) { showFormError(_schedWinErr, document.getElementById('lSchedStart')); return; }
+  // A sub whose insurance has ended, or ends before the job does, can't be picked or given these days (2026-12-31).
+  const _subEl = document.getElementById('lSubId');
+  const _onLead = (window._leads || []).find((l) => l && l.id === document.getElementById('lEditId')?.value);
+  const _subNo = _subEl && window.NBDProduction && typeof window.NBDProduction.subRefusal === 'function'
+    // A picker that never filled saves the sub already on the job, so that one is asked about.
+    ? window.NBDProduction.subRefusal(_subEl.dataset.prLoaded === '1' ? _subEl.value : _onLead && _onLead.subId, _onLead,
+      Object.assign({ stage: document.getElementById('lStage')?.value || '' , scheduledDate: document.getElementById('lScheduledDate')?.value || '' }, _schedWinUI ? _schedWinUI.read('l') : {}, _weekPatch)) : '';
+  if (_subNo) { showFormError(_subNo, _subEl); return; }
 
   // Prevent double-submit. Two buttons call saveLead: the bottom "Save lead"
   // (.msave) and the header bar's "Save lead" (#leadModalSave), labelled the

@@ -231,6 +231,11 @@ async function saveCustomerEdits() {
       const _W = window.NBDScheduleWindow;
       if (updates.scheduledDate) updates.scheduledWeek = null;
       else if (_swEl) updates.scheduledWeek = (_swEl.value && _W && _W.mondayOf(_swEl.value)) || null;
+      // The sub on the job has to be insured to its last day (2026-12-31, production.js dateRefusal).
+      const _PR = window.NBDProduction;
+      const _no = _PR && typeof _PR.dateRefusal === 'function' ? await _PR.dateRefusal(window._currentLead || window._leadDoc, {
+        scheduledDate: updates.scheduledDate, scheduledEndDate: updates.scheduledEndDate, scheduledWeek: updates.scheduledWeek }) : '';
+      if (_no) { _bad(_no, 'editScheduledDate'); return; }
     }
     // Refresh the normalized inbound-SMS match key alongside phone —
     // incomingSMS queries leads by phoneDigits; writing phone without it

@@ -165,6 +165,72 @@ async function run() {
   await check('crew day: the owner removes one', 'allow', deleteDoc(cd(owner, 'c1')));
   await check('crew day: a manager removes one', 'allow', deleteDoc(cd(mike, 'c2')));
 
+  // -- crew and pay (2026-12-31, flag jobCrewPay): companies/{companyId}/jobCrewPay and crewPeople. The owner's login only.
+  const cp = (db, id, co) => doc(db, 'companies/' + (co || 'co-a') + '/jobCrewPay/' + id);
+  const person = (db, id, co) => doc(db, 'companies/' + (co || 'co-a') + '/crewPeople/' + id);
+  const line = (over) => Object.assign({ subId: 'sub1', name: 'Marco', basis: 'day', full: 1, half: 0, fullCents: 20000, halfCents: 0, qty: 0, rateCents: 0, adjKind: '', adjCents: 0, note: '', payCents: 20000 }, over || {});
+  const pay = (uid, over) => Object.assign({ leadId: 'k1', jobId: null, planState: 'people', plan: [line()], didState: '', did: [], skips: 0, askOn: '', log: [], rev: 1, createdAt: serverTimestamp(), createdBy: uid, updatedAt: serverTimestamp(), updatedBy: uid }, over || {});
+  const known = (uid, over) => Object.assign({ basis: 'day', fullCents: 20000, halfCents: 12000, rateCents: 0, label: 'crew', updatedAt: serverTimestamp(), updatedBy: uid }, over || {});
+  await check('crew pay: the solo owner saves a plan', 'allow', setDoc(cp(owner, 'k1'), pay('co-a')));
+  await check('crew pay: the solo owner saves how a person is paid', 'allow', setDoc(person(owner, 'sub1'), known('co-a')));
+  // A company handed over: the owner's uid is on the company doc, not the company id.
+  await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'companies/co-h'), { ownerId: 'hank' }));
+  const hank = ctx('hank', { role: 'company_admin', companyId: 'co-h' }), helper = ctx('helper', { role: 'company_admin', companyId: 'co-h' });
+  await check('crew pay: the owner named on the company saves one', 'allow', setDoc(cp(hank, 'k1', 'co-h'), pay('hank')));
+  await check('crew pay: that company\'s other admin CANNOT read it', 'deny', getDoc(cp(helper, 'k1', 'co-h')));
+  const crewLogin = ctx('co-c', { role: 'crew', crewCompanyId: 'co-a' });
+  for (const [who, db, uid] of [['a company_admin', carol, 'carol'], ['a manager', mike, 'mike'], ['a sales rep', alice, 'alice'], ['a viewer', vic, 'vic'], ['a crew login', crewLogin, 'co-c'], ['another tenant\'s admin', bobCA, 'bobca'],
+    ['another tenant\'s owner', bobOwner, 'co-b'], ['a login with no role', noRole, 'norole'], ['anonymous', anon, 'anon']]) {
+    await check('crew pay: ' + who + ' CANNOT read a job\'s pay', 'deny', getDoc(cp(db, 'k1')));
+    await check('crew pay: ' + who + ' CANNOT list it', 'deny', getDocs(query(collection(db, 'companies/co-a/jobCrewPay'), where('leadId', '==', 'k1'))));
+    await check('crew pay: ' + who + ' CANNOT write it', 'deny', setDoc(cp(db, 'k2'), pay(uid, { leadId: 'k2' })));
+    await check('crew pay: ' + who + ' CANNOT read how a person is paid', 'deny', getDoc(person(db, 'sub1')));
+    await check('crew pay: ' + who + ' CANNOT write how a person is paid', 'deny', setDoc(person(db, 'sub2'), known(uid)));
+  }
+  await check('crew pay: a viewer whose uid IS the company id CANNOT write it', 'deny', setDoc(cp(viewerOwner, 'k1', 'co-v'), pay('co-v')));
+  await check('crew pay: the owner reads it', 'allow', getDoc(cp(owner, 'k1')));
+  await check('crew pay: the owner lists a customer\'s jobs', 'allow', getDocs(query(collection(owner, 'companies/co-a/jobCrewPay'), where('leadId', '==', 'k1'))));
+  await check('crew pay: the owner lists the people', 'allow', getDocs(collection(owner, 'companies/co-a/crewPeople')));
+  const first = await getDoc(cp(owner, 'k1')), kept = { createdAt: first.data().createdAt, createdBy: 'co-a' };
+  const twelve = Array.from({ length: 12 }, (_, i) => line({ subId: 'sub' + i, note: 'Came back for the trim' }));
+  await check('crew pay: the next save, a full list both ways', 'allow', setDoc(cp(owner, 'k1'), pay('co-a', Object.assign({ rev: 2, plan: twelve, didState: 'people', did: twelve, log: [{ at: 1, by: 'co-a', what: 'x' }] }, kept))));
+  await check('crew pay: a second phone saving over it (same rev) is denied', 'deny', setDoc(cp(owner, 'k1'), pay('co-a', Object.assign({ rev: 2, log: [{ at: 1, by: 'co-a', what: 'x' }] }, kept))));
+  await check('crew pay: a skipped rev is denied', 'deny', setDoc(cp(owner, 'k1'), pay('co-a', Object.assign({ rev: 4, log: [{ at: 1, by: 'co-a', what: 'x' }] }, kept))));
+  await check('crew pay: a save that drops the change log is denied', 'deny', setDoc(cp(owner, 'k1'), pay('co-a', Object.assign({ rev: 3, log: [] }, kept))));
+  await check('crew pay: a save that moves it to another customer is denied', 'deny', setDoc(cp(owner, 'k1'), pay('co-a', Object.assign({ rev: 3, leadId: 'k9', log: [{ at: 1, by: 'co-a', what: 'x' }] }, kept))));
+  await check('crew pay control: the same save with the log kept', 'allow', setDoc(cp(owner, 'k1'), pay('co-a', Object.assign({ rev: 3, log: [{ at: 1, by: 'co-a', what: 'x' }] }, kept))));
+  await check('crew pay: nothing is deleted', 'deny', deleteDoc(cp(owner, 'k1')));
+  await check('crew pay: a person is not deleted', 'deny', deleteDoc(person(owner, 'sub1')));
+  await check('crew pay control: a customer\'s second job', 'allow', setDoc(cp(owner, 'k3__j2'), pay('co-a', { leadId: 'k3', jobId: 'j2' })));
+  await check('crew pay control: just me, no crew', 'allow', setDoc(cp(owner, 'k4'), pay('co-a', { leadId: 'k4', planState: 'none', plan: [], didState: 'none' })));
+  for (const [what, over] of [['an extra key', { margin: 1 }], ['a first save at rev 2', { rev: 2 }], ['13 people', { plan: twelve.concat(line({ subId: 'sub99' })) }], ['a plan with nobody in it', { plan: [] }], ['people on a "just me" job', { didState: 'none', did: [line()] }],
+    ['a plan that is text', { plan: 'Marco' }], ['an unknown state', { planState: 'maybe' }], ['a customer id with a slash', { leadId: 'a/b' }],
+    ['someone else as the writer', { updatedBy: 'carol' }], ['a typed-in time', { updatedAt: new Date(0) }], ['another job\'s id', { jobId: 'j2' }], ['a log over 80 long', { log: Array.from({ length: 81 }, () => 'x') }]]) {
+    await check('crew pay: ' + what + ' is denied', 'deny', setDoc(cp(owner, 'k5'), pay('co-a', Object.assign({ leadId: 'k5' }, over))));
+  }
+  await check('crew pay control: the same save without a defect', 'allow', setDoc(cp(owner, 'k5'), pay('co-a', { leadId: 'k5' })));
+  for (const [what, over] of [['an extra key', { ssn: 'x' }], ['an unknown label', { label: 'employee' }], ['a day rate in dollars and cents', { fullCents: 1.5 }]]) {
+    await check('crew person: ' + what + ' is denied', 'deny', setDoc(person(owner, 'sub1'), known('co-a', over)));
+  }
+
+  // The screen saves the answer, every payment and each person's pay in ONE step: the biggest one has to fit the rules' limits.
+  const { writeBatch } = require('firebase/firestore');
+  const cost = (uid, co, i) => ({ userId: uid, companyId: co, createdBy: uid, leadId: 'k7', jobId: null, category: 'subcontractor', costType: 'direct', supplier: 'Marco', subId: 'sub' + i, amountCents: 20000, taxCents: 0,
+    paymentMethod: 'other', paidFrom: 'business_debit_card', date: new Date(), note: 'x', proofPaths: ['receipts/' + uid + '/sub-proofs/1_0_check.jpg'], source: 'job_crew_pay', editLog: [], createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  const whole = (db, uid, co, rev, tag) => {
+    const b = writeBatch(db);
+    b.set(cp(db, 'k7', co), pay(uid, { leadId: 'k7', plan: twelve, didState: 'people', did: twelve, rev: rev }));
+    twelve.forEach((l, i) => { b.set(doc(db, 'expenses/' + co + '-' + tag + '-' + i), cost(uid, co, i)); b.set(person(db, l.subId, co), known(uid)); });
+    return b.commit();
+  };
+  await check('crew pay: twelve people, paid, in one save (solo owner)', 'allow', whole(owner, 'co-a', 'co-a', 1, 'one'));
+  await check('crew pay: the same for an owner named on the company', 'allow', whole(hank, 'hank', 'co-h', 1, 'one'));
+  await check('crew pay: a stale save is refused with its payments', 'deny', whole(owner, 'co-a', 'co-a', 1, 'two'));
+  await env.withSecurityRulesDisabled(async (c) => {
+    const at = async (id) => (await getDoc(doc(c.firestore(), 'expenses/' + id))).exists();
+    results.push({ label: 'crew pay: the refused save added no payment, the good one did', ok: (await at('co-a-one-0')) && !(await at('co-a-two-0')), note: 'a payment is there without its answer' });
+  });
+
   await env.cleanup();
   const failed = results.filter((r) => !r.ok);
   results.forEach((r) => console.log((r.ok ? '  ok   ' : '  FAIL ') + r.label + (r.ok ? '' : '  -> ' + r.note)));

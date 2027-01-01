@@ -49,6 +49,7 @@ function actionMessage(kind, who, a) {
     case 'message': return { title: 'New message 💬', body: `${who} sent you a message.` };
     case 'question': return { title: 'New question ❓', body: `${who} asked a question about their quote.` };
     case 'change_request': return { title: 'Change requested ✏️', body: `${who} asked for a change to their quote.` };
+    case 'option_picked': return { title: 'They picked an option ☑️', body: `${who} picked an option on their quote. Open it to see which.` };
     case 'photo': return { title: 'New photo 📷', body: `${who} sent you a photo.` };
     case 'callback': return { title: 'Callback requested 📞', body: `${who} asked for a call back. Best time: ${a.when || 'anytime'}.` };
     case 'warranty': return { title: 'Warranty issue reported 🛟', body: `${who} reported a warranty issue.` };
