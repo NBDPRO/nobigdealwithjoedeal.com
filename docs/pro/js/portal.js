@@ -297,7 +297,8 @@
 
   function otherEstimateCardHtml(o) {
     const sign = signLink(o && o.signUrl);
-    const total = o && o.grandTotal != null && !isNaN(Number(o.grandTotal)) ? '<div class="big-num">' + esc(fmtMoney(o.grandTotal)) + '</div>' : '';
+    const total = o && o.grandTotal != null && !isNaN(Number(o.grandTotal)) ? '<div class="big-num">' + esc(fmtMoney(o.grandTotal)) + '</div>'
+      : o && o.priceText ? '<div class="big-num">' + esc(o.priceText) + '</div>' : '';
     return '<div class="card" data-portal-other-estimate' + (sign ? ' data-jump="sign"' : '') + '>' +
         '<div class="card-label">Another Estimate</div>' + total +
         '<div class="kv-val">' + ((o.nextStep && o.nextStep.kind === 'replaced') ? '' : (signaturePill(o.signatureStatus) || '<span class="pill">Sent to you</span>')) + '</div>' +
@@ -1528,6 +1529,9 @@
                 ? '<div class="kv-key">Total</div><div class="kv-val" style="color:var(--muted);">Your rep is confirming the signed price.</div>'
                 : hasTotal
                   ? '<div class="kv-key">Total</div><div class="big-num">' + esc(fmtMoney(e.grandTotal)) + '</div>'
+                  // Two options and no pick yet: both prices, never one of them as a total.
+                  : e.priceText
+                  ? '<div class="kv-key">Your options</div><div class="big-num">' + esc(e.priceText) + '</div>'
                   : '<div class="kv-key">Total</div><div class="kv-val" style="color:var(--muted);">Your rep is still putting the numbers together.</div>') +
               (e.tierName ? '<div class="kv-val" style="margin-top:6px;color:var(--muted);">' + esc(e.tierName) + '</div>' : '') +
               // Payment terms (2026-09-25): the deposit rule's own sentence,
@@ -1556,7 +1560,7 @@
               (e.id
                 ? '<div style="margin-top:12px;">' +
                     '<a class="btn" href="' + esc(_estimateScopeHref(e.id)) + '"'
-                      + ' target="_blank" rel="noopener" referrerpolicy="same-origin">See what\'s included →</a>' +
+                      + ' target="_blank" rel="noopener" referrerpolicy="same-origin">' + (e.priceText ? 'See your options →' : 'See what\'s included →') + '</a>' +
                   '</div>'
                 : '') +
             '</div>' +

@@ -1533,7 +1533,7 @@
           </div>
           <!-- Under the roof area: above it, the area box fell off a 360px phone's first screen. -->
           <button type="button" id="v2qmBtn" class="btn btn-ghost v2-qm" data-action="import-quickmeasure">
-            📎 Import a QuickMeasure PDF
+            📎 ${window.NBDFlags && window.NBDFlags.enabled('measurePdfImport') ? 'Import a measurement PDF' : 'Import a QuickMeasure PDF'}
           </button>
           <div class="v2-field">
             <label>Pitch (rise/12)</label>
@@ -2855,12 +2855,16 @@
   }
   // Picking another line for a part swaps it, keeping a typed quantity unless ice and
   // water goes between the eaves and the whole deck. Picking a shingle brings its maker's parts.
+  function _swapped(was, code) {
+    const deck = (c) => /-FC$/.test(c), n = Object.assign({}, was, { code });
+    delete n.savedCost; delete n.savedItem;
+    if (deck(code) !== deck(was.code)) delete n.overrides;
+    return n;
+  }
   function _putPart(code) {
-    const rs = window.NBDRoofSystems, was = _samePart(code), deck = (c) => /-FC$/.test(c);
+    const rs = window.NBDRoofSystems, was = _samePart(code);
     if (was) {
-      const n = Object.assign({}, was, { code });
-      delete n.savedCost; delete n.savedItem;
-      if (deck(code) !== deck(was.code)) delete n.overrides;
+      const n = _swapped(was, code);
       state.scope = state.scope.map((s) => (s === was ? n : s));
     } else state.scope.push({ code });
     if (rs.slotOf(code) === 'shingle') {
@@ -2905,6 +2909,44 @@
     }
     state._reopenedClean = false;   // 3B: edit → re-resolve live, stop replaying
     render();
+  }
+
+  // ── Tap the roof (2026-12-29, flag tapRoofLines, js/tap-roof.js) ─────
+  // What each of these lines would count if it were added now: the engine's own count on
+  // this scope with that one line on it. Changes nothing. Lines whose work is already on
+  // the estimate are left out. swaps = the name of the line it takes the place of.
+  function _ifAdded(codes) {
+    const cat = window.NBD_XACT_CATALOG, EL = window.EstimateLogic, scope = state.scope || [];
+    if (!cat || !EL) return [];
+    const items = scope.map((s) => _scopeItems([s])[0]);
+    // Only the count is read, so the tax tables are not looked up for each line.
+    const set = { tier: state.tier, mode: state.jobMode, countyTax: {}, fallbackTaxRate: 0 };
+    return codes.filter((code) => cat.find(code) && !_sameJob(code)).map((code) => {
+      const was = _samePart(code), one = _scopeItems([was ? _swapped(was, code) : { code }])[0];
+      const next = was ? items.map((it, i) => (scope[i] === was ? one : it)) : items.concat(one);
+      const r = EL.resolveEstimate(next.filter(Boolean), state.measurements, set);
+      const line = (r.lines || []).find((l) => l.code === code), quantity = line ? Number(line.quantity) || 0 : 0;
+      return { code, quantity, count: fmtQty(quantity, one.unit) + ' ' + one.unit, swaps: was ? (_itemFor(cat, was) || {}).name || was.code : '' };
+    });
+  }
+  // The catalog lines on the estimate, as they count on it. key is what removeFromScope takes.
+  function _linesOnEstimate() {
+    const cat = window.NBD_XACT_CATALOG, scope = state.scope || [], est = scope.length ? effectiveEstimate() : null;
+    const lines = (est && est.lines) || [], lineKeys = _lineKeys(lines);
+    return _lineKeys(scope).map((key, i) => {
+      const l = lines[lineKeys.indexOf(key)], it = (cat && _itemFor(cat, scope[i])) || {};
+      return { key, code: scope[i].code, sub: it.sub, name: (l && l.name) || it.name || scope[i].code, count: l ? fmtQty(l.quantity, l.unit) + ' ' + l.unit : '', typed: !!(l && l.qtyOverridden) };
+    });
+  }
+  // Loaded once per builder open, only with the flag on, so a flag that arrives late still shows it.
+  let _tapRoofAsked = -1;
+  function _tapRoof() {
+    if (window.NBDTapRoof) { window.NBDTapRoof.onRender(); return; }
+    const F = window.NBDFlags, SL = window.ScriptLoader;
+    if (_tapRoofAsked === _openCount || !F || !F.enabled || !F.enabled('tapRoofLines') || !SL || !SL.loadBundle) return;
+    _tapRoofAsked = _openCount;
+    // estimate-keep.js names the drawing's files (they stay out of script-loader.js, which is start-up weight).
+    SL.loadBundle('estimatekeep').then(() => SL.loadBundle('taproof')).then(() => { if (window.NBDTapRoof) window.NBDTapRoof.onRender(); }).catch(() => {});
   }
 
   // Undo for a removed line (phone audit 2026-09-25, estimate#6). × sat 4px
@@ -5948,6 +5990,7 @@
     _paintAreaNote();
     _paintScopePages();
     _paintLineView();
+    _tapRoof();   // before V3
     // V3 step layer (estimate-v3-wizard.js) repaints its bar + cards.
     if (window.EstimateV3 && typeof window.EstimateV3.onRender === 'function') {
       try { window.EstimateV3.onRender(); } catch (e) { console.warn('[v3] onRender failed:', e); }
@@ -9335,11 +9378,11 @@
     if (window.ScriptLoader) await window.ScriptLoader.load('js/quickmeasure-import.js?v=1');
     const QM = window.NBDQuickMeasure;
     if (!QM) { say('The QuickMeasure import could not load. Try again in a moment.'); return; }
-    QM.open({ onApply: (meas) => {
+    QM.open({ onApply: (meas, report) => {
       if (gen !== _openGen) return;
       applyImportedMeasurements(meas);
       render();
-      say('QuickMeasure report in. ' + QM.wasteNote(meas.reportWaste, state.measurements.waste) + ' Check stories and layers.');
+      say(QM.reportName(report) + ' report in. ' + QM.wasteNote(meas.reportWaste, state.measurements.waste) + ' Check stories and layers.');
     } });
   }
 
@@ -10461,6 +10504,7 @@
     setCategory,
     addToScope,
     removeFromScope,
+    tapRoof: { ifAdded: _ifAdded, lines: _linesOnEstimate },   // js/tap-roof.js, reads only
     clearScope,
     loadPreset,
     // GAF or TAMKO on this estimate (roof-systems.js); null = another maker's shingle.

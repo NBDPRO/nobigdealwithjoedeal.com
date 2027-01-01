@@ -107,7 +107,7 @@ const PAGE = 1000;
 // (grep of docs/pro/js, functions/ and firestore.rules). Unioned with what
 // firestore.rules declares at run time, so a new rule block is picked up.
 const KNOWN_SUBCOLLECTIONS = [
-  'activity', 'ai_drafts', 'documents', 'drawings', 'notes', 'portal_messages',
+  'activity', 'ai_drafts', 'dailyLogs', 'documents', 'drawings', 'notes', 'portal_messages',
   'recordings', 'signatures', 'storm_proofs', 'tasks', 'warrantyClaims',
   'photoPapers', 'photoSets',
 ];

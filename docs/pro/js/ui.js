@@ -858,6 +858,15 @@ function switchSettingsTab(tab) {
   const btn = document.getElementById('stab-' + tab);
   if (btn) btn.classList.add('stab-active');
 
+  // AI Texting's editor comes with its tab, not with the dashboard (2026-12-31, start-up size). load() never rejects.
+  if (tab === 'ai-texting' && window.ScriptLoader) {
+    window.ScriptLoader.load('js/ai-texting-persona.js?v=4').then(() => {
+      const mount = document.getElementById('aiPersonaMount');
+      if (window.NBDAiPersona) window.NBDAiPersona.onTabOpen();
+      else if (mount) mount.textContent = 'This did not load. Check your connection, then open the tab again.';
+    });
+  }
+
   // Lazy-load appearance tab content — render theme/font grids
   if (tab === 'appearance') {
     // Render the font picker grid + repaint size buttons. Both are

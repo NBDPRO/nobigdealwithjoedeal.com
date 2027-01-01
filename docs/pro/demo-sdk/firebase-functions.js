@@ -243,6 +243,7 @@ const WOULD = {
   expenseImport: 'save the costs from this file',
   yearEndPackage: 'build one spreadsheet for your CPA',
   jobCommissions: 'work out commissions on a finished job',
+  progressBills: 'set or bill the stages of this job',
   submitInboxReceipt: 'read a receipt into your inbox with AI',
   priceLedgerSave: 'save a store, a supplier item or its pack size',
   priceLedgerRecord: 'record a supplier price in your price history',

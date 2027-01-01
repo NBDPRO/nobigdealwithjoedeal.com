@@ -1,0 +1,34 @@
+/* Supplier bills beside the order (js/supplier-bills.js), the rebate list (js/supplier-rebates.js) and product
+   nicknames (js/product-nicknames.js), flag supplierBillCheck, 2026-12-29. On the customer page the form boxes are
+   production.css's; the two dialogs carry their own. Phone first: one column, 44px targets, 16px inputs. */
+#supplierBills { margin-bottom: 16px; }
+.sb-group { border-top: 1px solid var(--br); padding: 10px 0; font-size: 14px; }
+.sb-group > .pr-row { margin-top: 8px; }
+.sb-head, .sb-bill { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; overflow-wrap: anywhere; }
+.sb-bill { margin-top: 8px; font-size: 13px; }
+.sb-state { font-size: 12px; font-weight: 700; border: 1px solid var(--br); border-radius: 12px; padding: 3px 8px; color: var(--t); }
+.sb-look { border-color: var(--gold, #f59e0b); }
+.sb-fine { border-color: var(--green, #22c55e); }
+.sb-flags { margin: 8px 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 6px; line-height: 1.45; overflow-wrap: anywhere; }
+.sb-pairs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.sb-line { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; border-top: 1px solid var(--br); padding-top: 8px; }
+.sb-name { flex: 3 1 180px; min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.sb-line > .pr-field { flex: 1 1 90px; }
+
+.srb-panel { margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.srb-title { margin: 0; font-size: 16px; }
+.srb-muted { font-size: 13px; line-height: 1.45; color: var(--m); margin: 0; }
+.srb-due { display: block; width: 100%; box-sizing: border-box; min-height: 44px; margin: 10px 0; padding: 10px 12px; border: 1px solid var(--gold, #f59e0b); border-radius: 8px; background: transparent; color: var(--t); font: inherit; font-size: 13px; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.srb-back { position: fixed; inset: 0; z-index: 10070; background: rgba(0, 0, 0, .72); overflow-y: auto; box-sizing: border-box; padding: max(10px, env(safe-area-inset-top)) 10px max(14px, env(safe-area-inset-bottom)); }
+.srb-sheet { box-sizing: border-box; width: 100%; max-width: 600px; margin: 0 auto; background: var(--s); color: var(--t); border: 1px solid var(--br); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.srb-sheet *, .srb-sheet *::before { box-sizing: border-box; }
+.srb-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.srb-top { justify-content: space-between; align-items: center; }
+.srb-card { border-top: 1px solid var(--br); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; overflow-wrap: anywhere; }
+.srb-soon { color: var(--gold, #f59e0b); }
+.srb-field { display: flex; flex-direction: column; gap: 4px; flex: 1 1 150px; min-width: 0; font-size: 12px; color: var(--m); }
+.srb-field-wide { flex-basis: 100%; }
+.srb-field input, .srb-field textarea, .srb-field select { font: inherit; font-size: 16px; min-height: 44px; width: 100%; padding: 6px 10px; border: 1px solid var(--br); border-radius: 8px; background: var(--s2); color: var(--t); }
+.srb-sheet .btn { min-height: 44px; font-size: 14px; }
+.srb-msg { font-size: 13px; color: var(--gold, #f59e0b); }
+.srb-msg:empty { display: none; }

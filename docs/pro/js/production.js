@@ -454,13 +454,17 @@
         (c.id === 'after_photos' ? ' <span class="pr-muted">(' + photos + ' After photo' + (photos === 1 ? '' : 's') + ')</span>' : '') + '</label>').join('') + '</div>';
   }
 
-  function renderPanel() {
+  // keep: a redraw nobody asked for (something finished loading) leaves a form that is being filled in alone.
+  function renderPanel(keep) {
     const host = $('productionPanel');
     const l = _cp.lead;
     if (!host || !l) return;
     host.hidden = false;
     const sub = subById(l.subId);
     const steps = P().stripSteps(l, _cp.orders, sub, todayYmd());
+    const strip = keep && _cp.typed && host.querySelector('.pr-strip');
+    if (strip) { strip.outerHTML = stripHtml(steps); return; }
+    _cp.typed = false;
     let ed = '';
     const o = _cp.open;
     if (o === 'permit') ed = permitEditor(l);
@@ -487,11 +491,15 @@
       await loadSubs();
       _cp.orders = await loadOrders(id, _cp.lead);
     }
-    renderPanel();
+    renderPanel(true);
     // Flood zone and city permits on a tap (flag propertyFacts): nothing loads with it off.
     if (window.NBDFlags?.enabled('propertyFacts')) window.ScriptLoader.load('/pro/js/property-facts.js?v=1').then(() => window.NBDPropertyFacts.render());
+    // A supplier's bills beside what was ordered: that file draws itself.
+    if (window.NBDFlags?.enabled('supplierBillCheck')) window.ScriptLoader.load('/pro/js/supplier-bills.js?v=1');
     // The wrapper photo beside the ordered color (flag shingleColorCheck): nothing loads with it off.
     if (window.NBDFlags?.enabled('shingleColorCheck')) window.ScriptLoader.load('/pro/js/shingle-color-check.js?v=1').then(() => window.NBDShingleCheck.render());
+    // The check before an order is placed, kits, deliveries in parts and the materials badge: that file draws itself.
+    if (window.NBDFlags?.enabled('materialOrderSteps')) window.ScriptLoader.load('/pro/js/material-orders.js?v=1');
     if (window.NBDFlags?.enabled('subCoverage')) window.ScriptLoader.load('/pro/js/sub-coverage.js?v=2');
     // Internal and shared photo numbers in the Photos tab (flag photoNumbers).
     if (window.NBDFlags?.enabled('photoNumbers')) {
@@ -500,6 +508,8 @@
     }
     // Who has a crew login, and who can open this job with one (flag crewLogin; the owner and admins only, the panel checks).
     if (window.NBDFlags?.enabled('crewLogin')) window.ScriptLoader.load('/pro/js/crew-logins.js?v=1').then(() => window.NBDCrewLogins.render(), () => {});
+    // Who's going, who went and what they were paid (flag jobCrewPay; the owner's login only, the panel and the rules check).
+    if (window.NBDFlags?.enabled('jobCrewPay')) window.ScriptLoader.load('/pro/js/job-crew-pay.js?v=1').then(() => window.NBDJobCrewPay.render(), () => {});
     // The signed estimate's lock, its change log and "What was approved" (flag estimateRecord).
     if (window.NBDFlags?.enabled('estimateRecord')) {
       ['/pro/css/estimate-record.css?v=1', '/pro/js/change-order-paper.js?v=1', '/pro/js/estimate-record-logic.js?v=1', '/pro/js/estimate-record.js?v=1', '/pro/js/approved-sheet.js?v=1']
@@ -514,6 +524,8 @@
     if (canWrite() && window.NBDFlags?.enabled('subSignoff')) window.ScriptLoader.load('/pro/js/sub-signoff.js?v=1').then(() => window.NBDSubSignoff.render(), () => {});
     // The crew sheet and supplement packets as server PDFs, under that panel (flag crewSupplementPdfs).
     if (canWrite() && window.NBDFlags?.enabled('crewSupplementPdfs')) window.ScriptLoader.load('/pro/js/job-pdfs.js?v=1').then(() => window.NBDJobPdfs.render(), () => {});
+    // The dated daily log for this job, typed or spoken (flag dailyLog).
+    if (window.NBDFlags?.enabled('dailyLog')) window.ScriptLoader.load('/pro/js/daily-log.js?v=1').then(() => window.NBDDailyLog.render(), () => {});
   }
 
   function msg(t) { const m = $('prMsg') || $('prRosterMsg'); if (m) m.textContent = t || ''; }
@@ -743,17 +755,18 @@
   }
 
   // ═══ dashboard: busy strip, tomorrow's installs, Today ═══════════════
-  let _busy = null, _busyAt = 0;
+  let _busy = null, _busyAt = 0, _busyN = 0, _drawN = 0;   // the N's: only the newest ask is kept, only the newest drawing stays
   async function busyBlocks(today) {
     if (_busy && Date.now() - _busyAt < 5 * 60000) return _busy;
     const G = window.NBDGoogleCalendarUI;
     if (!G || typeof G.busyBetween !== 'function') return [];
     const from = SW().localToUtcMs(today, '00:00');
     const to = SW().localToUtcMs(SW().addDays(today, 7), '00:00');
+    const n = ++_busyN;
     const r = await G.busyBetween(from, to);
-    _busy = (r && r.configured && r.blocks) || [];
-    _busyAt = Date.now();
-    return _busy;
+    const b = (r && r.configured && r.blocks) || [];
+    if (n === _busyN) { _busy = b; _busyAt = Date.now(); }
+    return b;
   }
 
   function stripDayHtml(d) {
@@ -791,9 +804,10 @@
           '<div class="bs-hours"><span class="bs-label"></span><span class="bs-hrs"><span>7a</span><span>10a</span><span>1p</span><span>4p</span><span>7p</span></span></div>' +
           days.map(stripDayHtml).join('');
       };
+      const n = ++_drawN;
       draw(_busy || [], _tenantOrders || []);
       const [blocks, orders] = await Promise.all([busyBlocks(today).catch(() => []), loadTenantOrders().catch(() => [])]);
-      draw(blocks || [], orders || []);
+      if (n === _drawN) draw(blocks || [], orders || []);
     }
     renderTodaySection();
   }
@@ -916,6 +930,7 @@
   let _startTimer = null;
   document.addEventListener('input', (ev) => {
     const t = ev.target;
+    if (t && t.closest && t.closest('#productionPanel .pr-edit')) _cp.typed = true;
     if (!t || !['prDate', 'prTime', 'prDays'].includes(t.id)) return;
     clearTimeout(_startTimer);
     _startTimer = setTimeout(async () => {
@@ -978,7 +993,7 @@
   window.addEventListener('hashchange', bootSchedule);
   window.addEventListener('nbd:flags-loaded', bootCustomer);
   window.addEventListener('nbd:data-refreshed', () => { bootSchedule(); if ($('productionPanel') && _cp.leadId) refreshCustomer(); });
-  window.addEventListener('nbd:subs-changed', () => { if (_cp.lead && $('productionPanel')) renderPanel(); });
+  window.addEventListener('nbd:subs-changed', () => { if (_cp.lead && $('productionPanel')) renderPanel(true); });
 
   window.NBDProduction = {
     loadSubs, subs, subById, saveSub, fillSubSelect, subFieldsFromSelect, subFieldsFromValue, subOptionsHtml,
