@@ -31,7 +31,6 @@ const UPLOAD_DAYS = 7;                // a slot nobody finished uploading to
 const STALE_MS = 20 * 60000;          // a conversion that died without saying so (the worker has 9 minutes)
 const DAY = 86400000;
 const OFFICE_LINK_MS = 60 * 60000;
-const CUSTOMER_LINK_MS = 7 * DAY;
 
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const CLIP_ID_RE = /^[A-Za-z0-9]{16,32}$/;
@@ -105,16 +104,25 @@ const posterArgs = (input, seconds, output) => RL.frameArgs(input, Math.min(1, M
 /** Does what ffmpeg says of a file still name a place? */
 const namesAPlace = (stderr) => /location|©xyz|gps/i.test(String(stderr || ''));
 
-/** What the homeowner's page gets for one clip: a link to the silent copy and nothing about the job or the person. */
-function customerView(id, clip) {
+/** The two files a homeowner may open for one clip, or null when it is not showing right now. */
+function customerFiles(clip) {
   const c = clip || {}, x = c.customer || {};
-  if (c.status !== 'ready' || c.customerVisible !== true || c.deletedAtMs || !x.url) return null;
-  return { id, url: x.url, posterUrl: x.posterUrl || null, seconds: Math.round(Number(c.durationSec) || 0), atMs: Number(c.createdAtMs) || null };
+  if (c.status !== 'ready' || c.customerVisible !== true || c.deletedAtMs) return null;
+  const at = (p) => fileOf({ uploadPath: c.uploadPath, p }, 'p');
+  return at(x.videoPath) ? { video: at(x.videoPath), poster: at(x.posterPath) || null } : null;
+}
+
+/** What the homeowner's page gets for one clip: our own two addresses (portal-files.js) and nothing about the job or the person. */
+function customerView(id, clip, urls) {
+  const c = clip || {}, files = customerFiles(c);
+  if (!files) return null;
+  const u = urls(id);
+  return { id, url: u.video, posterUrl: files.poster ? u.poster : null, seconds: Math.round(Number(c.durationSec) || 0), atMs: Number(c.createdAtMs) || null };
 }
 
 module.exports = {
   FLAG, KILL_FLAG, MAX_SECONDS, GRACE_SECONDS, MAX_BYTES, MAX_VOICE_BYTES, MAX_ATTEMPTS, MAX_PER_JOB, MAX_PER_DAY, TRASH_DAYS, UPLOAD_DAYS,
-  STALE_MS, DAY, OFFICE_LINK_MS, CUSTOMER_LINK_MS, ID_RE, CLIP_ID_RE, OFF, TOO_LONG,
+  STALE_MS, DAY, OFFICE_LINK_MS, ID_RE, CLIP_ID_RE, OFF, TOO_LONG,
   isClipFile, parseOriginal, originalPath, folderOf, fileOf, startProblem, mayUse, canRetry,
-  playArgs, silentArgs, voiceArgs, posterArgs, namesAPlace, customerView,
+  playArgs, silentArgs, voiceArgs, posterArgs, namesAPlace, customerFiles, customerView,
 };

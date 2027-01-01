@@ -74,6 +74,7 @@ function mediaUrl(key) { return MEDIA_KEY_RE.test(String(key || '')) ? MEDIA_BAS
 function requireSocialManager(request, isPlatformAdmin) {
   const a = request.auth;
   if (!a || !a.uid) throw new HttpsError('unauthenticated', 'Sign in required');
+  require('./crew-guard').assertNotCrew(a.token);
   const t = a.token || {};
   const companyId = String(t.companyId || a.uid);
   const role = String(t.role || '');

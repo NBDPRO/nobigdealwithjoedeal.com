@@ -69,6 +69,7 @@ const {
   ERASURE_RETAINED_PREFIXES,
   ERASURE_STORAGE_PREFIXES,
   OWNER_KEYED_DOCS,
+  ERASE_ONLY_DOCS,
   COMPANY_KEYED_TREES,
   COMPANY_KEYED_STORAGE_PREFIXES,
   NESTED_LEADS_PATH,
@@ -178,6 +179,7 @@ exports.exportMyData = onCall(
   async (request) => {
     const uid = request.auth && request.auth.uid;
     if (!uid) throw new HttpsError('unauthenticated', 'Sign in required');
+    require('../crew-guard').assertNotCrew(request.auth.token);
 
     // Aggressive cap — GDPR is a once-a-month-ish activity, not a
     // beacon. 2 exports per 24h per uid ought to cover legit use.
@@ -416,6 +418,7 @@ exports.requestAccountErasure = onCall(
   async (request) => {
     const uid = request.auth && request.auth.uid;
     if (!uid) throw new HttpsError('unauthenticated', 'Sign in required');
+    require('../crew-guard').assertNotCrew(request.auth.token);
     const rl = require('./upstash-ratelimit');
     try { await rl.enforceRateLimit('requestErasure:uid', uid, 3, 24 * 3_600_000); }
     catch (e) { if (e.rateLimited) throw new HttpsError('resource-exhausted', 'Too many erasure requests.'); throw e; }
@@ -911,6 +914,11 @@ exports.confirmAccountErasure = onRequest(
     // collection; on the flat owner docs (subscriptions/userSettings/…) with
     // no subcollections it's just a doc delete, so it's safe across the board.
     for (const coll of OWNER_KEYED_DOCS) {
+      try { await db.recursiveDelete(db.doc(coll + '/' + uid)); }
+      catch (e) { fail('ownerDoc', coll, e); }
+    }
+
+    for (const coll of ERASE_ONLY_DOCS) {
       try { await db.recursiveDelete(db.doc(coll + '/' + uid)); }
       catch (e) { fail('ownerDoc', coll, e); }
     }

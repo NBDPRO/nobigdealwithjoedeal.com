@@ -39,6 +39,8 @@
  *   supplierPricing     → supplierpricing     (js/price-materials.js: the materials
  *                                              list at the company's suppliers, 2026-11-18;
  *                                              js/item-photos*.js: item pictures, 2026-12-26)
+ *   yardSignCodes       → signcodes           (js/qr-code.js, js/yard-sign-codes.js: a code and a printable QR per
+ *                                              yard sign in the Yard Signs view, 2026-12-29)
  *   productLibraryQxo   → productcatalog      (css/product-catalog.css, js/product-catalog-logic.js,
  *                                              js/product-catalog.js: the Product Library as a catalog
  *                                              with supplier prices side by side, 2026-12-26; it also
@@ -48,6 +50,8 @@
  *                                              most; js/follow-up-approve.js: every waiting follow-up in one
  *                                              list on the Follow-up board, 2026-12-29; the customer page loads
  *                                              the first two from customer-smart-followup-panel.js)
+ *   dailyStreaks        → dailystreak         (js/daily-streak.js: how many work days in a row every follow-up was
+ *                                              done the day it was due, one line under Today's headline, 2026-12-29)
  *   nearJobsList        → nearjobs            (js/near-jobs-logic.js, js/near-jobs.js:
  *                                              old leads and past customers near a job
  *                                              in production, 2026-12-17)
@@ -96,6 +100,10 @@
  *                                              job near you, and picked photos sorted by where they were taken,
  *                                              2026-12-29; the customer page loads it from its photo picker)
  *
+ *   savedSignature      → savedsignature      (css/saved-signature.css, js/saved-signature.js: your own signature and
+ *                                              initials in Settings > Profile, 2026-12-30; the customer page loads the
+ *                                              script from customer-doc-open.js)
+ *
  * Each feature keeps its own flag check, role check and button sync, so with
  * the flag off nothing changes: the toolbar button stays hidden and no code
  * for it is fetched. NBDFlags fires `nbd:flags-loaded` on every load, so a
@@ -134,8 +142,10 @@
       'js/lead-cadence-logic.js?v=1',
       'js/lead-cadence.js?v=1'
     ],
+    signcodes: ['js/qr-code.js?v=1', 'js/yard-sign-codes.js?v=1'],
     supplierpricing: ['js/price-materials.js?v=5', 'css/item-photos.css?v=1', 'js/item-photos.js?v=2', 'js/item-photos-bulk.js?v=2'],
     followupguard: ['js/follow-up-guard-logic.js?v=1', 'js/follow-up-guard.js?v=1', 'js/follow-up-approve.js?v=1'],
+    dailystreak: ['js/daily-streak.js?v=1'],
     productcatalog: ['css/product-catalog.css?v=1', 'js/product-catalog-logic.js?v=1', 'js/product-catalog.js?v=3'],
     recordvisittab: ['js/visit-recorder-tab.js?v=2'],
     nearjobs: ['js/near-jobs-logic.js?v=1', 'js/near-jobs.js?v=1'],
@@ -152,7 +162,8 @@
     subcoverage: ['js/sub-coverage.js?v=2'],
     estimaterecord: ['css/estimate-record.css?v=1', 'js/change-order-paper.js?v=1', 'js/estimate-record-logic.js?v=1', 'js/estimate-record.js?v=1'],
     servicearea: ['css/service-area.css?v=1', 'js/service-area.js?v=1'],
-    photofast: ['js/photo-fast.js?v=1']
+    photofast: ['js/photo-fast.js?v=1'],
+    savedsignature: ['css/saved-signature.css?v=1', 'js/saved-signature.js?v=1']
   };
   var FLAG_BUNDLES = {
     photoSoftMetal: 'softmetal',
@@ -168,8 +179,10 @@
     jobBoardMonth: 'jobboard30',
     reviewReplies: 'reviewreplies',
     followUpBoard: 'followupboard',
+    yardSignCodes: 'signcodes',
     supplierPricing: 'supplierpricing',
     followUpGuard: 'followupguard',
+    dailyStreaks: 'dailystreak',
     productLibraryQxo: 'productcatalog',
     recordVisitTab: 'recordvisittab',
     nearJobsList: 'nearjobs',
@@ -186,7 +199,8 @@
     subCoverage: 'subcoverage',
     estimateRecord: 'estimaterecord',
     serviceAreaAndWindows: 'servicearea',
-    fasterPhotos: 'photofast'
+    fasterPhotos: 'photofast',
+    savedSignature: 'savedsignature'
   };
   var requested = {};
 

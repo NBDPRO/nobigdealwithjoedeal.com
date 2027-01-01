@@ -102,6 +102,7 @@
         '<button type="button" class="ph-viewer-close" aria-label="Close">✕</button>' +
       '</div>' +
       '<div class="ph-viewer-stage"><p class="ph-viewer-wait" role="status">Loading photo…</p><p class="ph-viewer-bad">This photo isn’t available right now.</p></div>' +
+      '<p class="ph-viewer-cap" hidden></p>' +
       '<div class="ph-viewer-nav">' +
         '<button type="button" class="ph-viewer-prev" aria-label="Previous photo">‹</button>' +
         '<button type="button" class="ph-viewer-next" aria-label="Next photo">›</button>' +
@@ -150,7 +151,10 @@
     _photoLoad(dlg, t.getAttribute('href'), t.getAttribute('aria-label') || 'Project photo');
     [1, -1].forEach(function (d) { if (tiles.length > 1) new Image().src = tiles[(_photoIdx + d + tiles.length) % tiles.length].getAttribute('href'); });
     dlg.querySelector('.ph-viewer-full').setAttribute('href', t.getAttribute('href'));
-    dlg.querySelector('.ph-viewer-count').textContent = (_photoIdx + 1) + ' of ' + tiles.length;
+    dlg.querySelector('.ph-viewer-count').textContent = t.dataset.n ? 'Photo ' + t.dataset.n : (_photoIdx + 1) + ' of ' + tiles.length;
+    // The words that go with a shared photo, the same as on its reports (flag photoNumbers).
+    const cap = dlg.querySelector('.ph-viewer-cap');
+    cap.textContent = t.dataset.cap || ''; cap.hidden = !t.dataset.cap;
     const many = tiles.length > 1;
     dlg.querySelector('.ph-viewer-prev').hidden = !many;
     dlg.querySelector('.ph-viewer-next').hidden = !many;
@@ -572,13 +576,14 @@
     return events.length ? events : null;
   }
 
-  // Walkthrough videos the rep marked for the homeowner (functions/job-clips-core.js): a silent copy on a signed
-  // link. One the rep takes back leaves an open page at the next poll, without a repaint or a banner.
+  // Walkthrough videos the rep marked for the homeowner (functions/job-clips-core.js): a silent copy at an
+  // address of ours (functions/portal-files.js). One the rep takes back leaves an open page at the next poll, without a repaint or a banner.
   function _clipsHtml(clips) {
-    const list = (Array.isArray(clips) ? clips : []).filter((c) => c && /^https:\/\//.test(c.url || ''));
+    const ours = (u) => /^\/portal-file\/[\w/-]+$/.test(u || '');
+    const list = (Array.isArray(clips) ? clips : []).filter((c) => c && ours(c.url));
     if (!list.length) return '';
     return '<div class="card" id="portalClipCard"><div class="card-label">Project Videos</div><div class="card-title">' + list.length + ' video' + (list.length === 1 ? '' : 's') + ' from your project</div>' +
-      list.map((c) => '<figure class="pv-clip" data-clip="' + esc(c.id) + '"><video controls playsinline preload="none"' + (/^https:\/\//.test(c.posterUrl || '') ? ' poster="' + esc(c.posterUrl) + '"' : '') + ' src="' + esc(c.url) + '"></video><figcaption>' +
+      list.map((c) => '<figure class="pv-clip" data-clip="' + esc(c.id) + '"><video controls playsinline preload="none"' + (ours(c.posterUrl) ? ' poster="' + esc(c.posterUrl) + '"' : '') + ' src="' + esc(c.url) + '"></video><figcaption>' +
         esc((c.atMs ? new Date(c.atMs).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + '. ' : '') + 'This video has no sound.') + '</figcaption></figure>').join('') + '</div>';
   }
   function _dropGoneClips(view) {
@@ -1853,7 +1858,9 @@
     const photos = Array.isArray(view.photos) ? view.photos : [];
     if (photos.length) {
       const phaseOrder = { 'Before': 0, 'During': 1, 'After': 2 };
-      const sorted = photos.slice().sort(function (a, b) {
+      // Shared numbers (flag photoNumbers): the server sends the photos in number order, and that order stays.
+      const numbered = photos.some(function (p) { return p.n; });
+      const sorted = numbered ? photos : photos.slice().sort(function (a, b) {
         const pa = phaseOrder[a.phase] != null ? phaseOrder[a.phase] : 1;
         const pb = phaseOrder[b.phase] != null ? phaseOrder[b.phase] : 1;
         return pa - pb;
@@ -1866,8 +1873,12 @@
       // Phase counts for tab labels. (Location chips were removed — the server
       // redacts photo `location` from the homeowner payload, so the chips never
       // had data and the location filter was dead code.)
-      const phaseCount = { all: sorted.length, Before: 0, During: 0, After: 0 };
-      sorted.forEach(function (p) {
+      // Two jobs with shared photos (photoJobs, by name): one job's photos at a time, because each job counts from 1.
+      const jobs = Array.isArray(view.photoJobs) ? view.photoJobs : [];
+      const jobOn = jobs.length && (window._portalPhotoFilter || {}).job < jobs.length ? window._portalPhotoFilter.job : 0;
+      const shown = jobs.length ? sorted.filter(function (p) { return p.j === jobOn; }) : sorted;
+      const phaseCount = { all: shown.length, Before: 0, During: 0, After: 0 };
+      shown.forEach(function (p) {
         if (p.phase === 'Before' || p.phase === 'During' || p.phase === 'After') {
           phaseCount[p.phase]++;
         }
@@ -1875,8 +1886,9 @@
       // The tab the customer is on outlives a live refresh.
       const was = (window._portalPhotoFilter || {}).phase;
       const phaseOn = phaseCount[was] > 0 ? was : 'all';
-      window._portalPhotoFilter = { phase: phaseOn };
-      const phaseTabs = ['all', 'Before', 'During', 'After']
+      window._portalPhotoFilter = { phase: phaseOn, job: jobs.length ? jobOn : null };
+      const jobTabs = jobs.map(function (t, i) { return '<button class="ph-tab" data-job="' + i + '"' + (i === jobOn ? ' aria-pressed="true"' : '') + '>' + esc(t) + '</button>'; }).join('');
+      const phaseTabs = jobs.length ? '' : ['all', 'Before', 'During', 'After']
         .filter(function (k) { return phaseCount[k] > 0; })
         .map(function (k) {
           const label = k === 'all' ? 'All' : k;
@@ -1887,8 +1899,10 @@
 
       parts.push(
         '<div class="card" id="portalPhotoCard" data-jump="photos">' +
-          '<div class="card-label">Project Photos</div>' +
-          '<div class="card-title">' + photos.length + ' photo' + (photos.length === 1 ? '' : 's') + ' from your project</div>' +
+          '<div class="card-label">' + (numbered ? 'Selected project photos' : 'Project Photos') + '</div>' +
+          '<div class="card-title" id="portalPhotoCount">' + shown.length + ' photo' + (shown.length === 1 ? '' : 's') + (numbered ? '' : ' from your project') + '</div>' +
+          (numbered ? '<p class="ph-say">Ask us about any photo by its number.</p>' : '') +
+          (jobTabs ? '<div class="ph-tabs" id="portalJobTabs">' + jobTabs + '</div>' : '') +
           (phaseTabs ? '<div class="ph-tabs" role="tablist" id="portalPhaseTabs">' + phaseTabs + '</div>' : '') +
           '<div class="ph-grid" id="portalPhotoGrid"></div>' +
           '<button type="button" class="btn btn-ghost ph-more" id="portalPhotoMore" hidden></button>' +
@@ -2568,8 +2582,10 @@
       // Audit batch 7: data-photo-id powers the photo_view event emission
       // via the delegated grid click handler below. Server validates token
       // → leadId binding, so a tampered photoId can't leak across leads.
-      return '<a class="ph-tile"' + (folded ? ' hidden' : '') + ' href="' + fullHref + '" target="_blank" rel="noopener" data-photo-id="' + esc(p.id || '') + '" aria-label="' + esc(p.caption || p.phase || 'Project photo') + '">' +
-               '<img loading="lazy" decoding="async" src="' + u + '"' + srcset + ' alt="' + esc(p.caption || p.phase || '') + '">' +
+      const what = (p.n ? 'Photo ' + p.n + (p.caption ? ': ' + p.caption : '') : p.caption || p.phase || '');
+      return '<a class="ph-tile"' + (folded ? ' hidden' : '') + ' href="' + fullHref + '" target="_blank" rel="noopener" data-photo-id="' + esc(p.id || '') + '"' + (p.n ? ' data-n="' + esc(p.n) + '"' + (p.caption ? ' data-cap="' + esc(p.caption) + '"' : '') : '') + ' aria-label="' + esc(what || 'Project photo') + '">' +
+               '<img loading="lazy" decoding="async" src="' + u + '"' + srcset + ' alt="' + esc(what) + '">' +
+               (p.n ? '<span class="ph-n" aria-hidden="true">' + esc(p.n) + '</span>' : '') +
              '</a>';
     }
 
@@ -2595,6 +2611,7 @@
     function renderFiltered() {
       const f = window._portalPhotoFilter || { phase: 'all' };
       const filtered = window._portalPhotos.filter(function (p) {
+        if (f.job != null && p.j !== f.job) return false;
         if (f.phase !== 'all' && p.phase !== f.phase) return false;
         return true;
       });
@@ -2613,6 +2630,20 @@
     }
     // Initial render — show all photos before any filter is tapped.
     renderFiltered();
+
+    const jobTabs = document.getElementById('portalJobTabs');
+    if (jobTabs) {
+      jobTabs.addEventListener('click', function (e) {
+        const btn = e.target.closest('.ph-tab');
+        if (!btn) return;
+        Array.from(jobTabs.querySelectorAll('.ph-tab')).forEach(function (b) { b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
+        window._portalPhotoFilter = { phase: 'all', job: Number(btn.dataset.job) };
+        const n = window._portalPhotos.filter(function (p) { return p.j === window._portalPhotoFilter.job; }).length;
+        document.getElementById('portalPhotoCount').textContent = n + ' photo' + (n === 1 ? '' : 's');
+        _photosAll = false;
+        renderFiltered();
+      });
+    }
 
     const tabs = document.getElementById('portalPhaseTabs');
     if (tabs) {

@@ -138,9 +138,12 @@ section('D. Side by side');
     let dlg = null;
     const win = {
       _user: { uid: o.uid }, _userClaims: o.claims || {}, db: {}, _customerId: 'L1', NBDCarrierLogic: L, showToast: (m) => toasts.push(m),
-      doc: (db, ...p) => p.join('/'), serverTimestamp: () => 'NOW',
+      doc: (db, ...p) => p.join('/'), collection: (db, ...p) => p.join('/'), serverTimestamp: () => 'NOW',
       getDoc: async (p) => { if (o.fail && p.indexOf('carrierScopes') > 0) throw new Error('offline'); return { exists: () => p in store, data: () => store[p] }; },
-      setDoc: async (p, d) => { if (o.denied) throw new Error('denied'); writes.push([p, d]); store[p] = JSON.parse(JSON.stringify(d)); }, deleteDoc: async (p) => { writes.push([p, null]); delete store[p]; },
+      setDoc: async (p, d) => { if (o.denied) throw new Error('denied'); writes.push([p, d]); store[p] = JSON.parse(JSON.stringify(d)); },
+      updateDoc: async (p, d) => { if (o.denied) throw new Error('denied'); writes.push([p, d]); store[p] = Object.assign({}, store[p], JSON.parse(JSON.stringify(d))); },
+      getDocs: async (p) => ({ docs: Object.keys(store).filter((k) => k.startsWith(p + '/')).map((k) => ({ id: k.split('/').pop(), data: () => store[k] })) }),
+      deleteDoc: async (p) => { writes.push([p, null]); delete store[p]; },
     };
     const document = {
       getElementById: (id) => (id in fields ? { value: fields[id] } : null),
@@ -180,7 +183,8 @@ section('D. Side by side');
   ok('no way to print, copy, export or send it', !/\b(print|export|download|share|send|email|copy)\b/i.test(seen) && !/<a\b/i.test(s.html()));
 
   await s.change({ id: '', dataset: { ccKind: 'theirs', i: '6' }, value: 'labor' });
-  ok('the owner can put a line under another kind of work', s.store[AT].lines[6].kind === 'labor');
+  // 2026-12-29: how a line is sorted is kept beside the lines, so sorting never alters the first scope.
+  ok('the owner can put a line under another kind of work', same(s.store[AT].sorts, [{ key: 'Satellite dish - Detach & reset', kind: 'labor' }]) && s.store[AT].lines[6].kind === 'satellite' && !/Detach and reset<\/div>/.test(s.html()));
   await s.change({ id: '', dataset: { ccKind: 'ours', i: '3' }, value: 'starter' });
   ok('and one of ours, without touching the estimate', s.store[AT].moves[0].kind === 'starter' && EST.rows[3].kind === undefined && s.writes.every((w) => w[0] === AT));
   const again = screen({ uid: 'co1', claims: { companyId: 'co1' }, store: s.store }); await again.open();
