@@ -32,6 +32,7 @@
 const PAS = require('./portal-after-signing');
 const JW = require('./job-words');
 const CER = require('./customer-estimate-rows');
+const PA = require('./paper-address');
 const { isShared, jobStart, load, CONTRACT_DOC_TYPES } = require('./signing-records');
 const { envelopeOfferMs, normalizeSigners } = require('./esign-logic');
 
@@ -70,7 +71,7 @@ function priceMoved(priced, est) {
 }
 
 /** Pure. Priced from something else now, or made for another address (Lincoln, 2026-12-31)? was = { priced?, addr? }. */
-const paperMoved = (was, est, lead) => priceMoved(was && was.priced, est) || CER.addressMoved(was && was.addr, est, lead);
+const paperMoved = (was, est, lead) => priceMoved(was && was.priced, est) || PA.addressMoved(was && was.addr, est, lead);
 
 /** Pure. The estimate a terms paper stands on: once signed, what was signed (a later change goes on a change order). */
 const termsEstimate = (est, leadId) => (est && est.deleted !== true && (!est.leadId || est.leadId === leadId) ? CER.signedView(est) : null);
@@ -233,8 +234,8 @@ async function madeFrom(db, { docMeta, leadId, lead, quote, priceSnapshot }) {
   const same = !!est && fromId === id;
   const totals = !same ? [] : terms ? [est, CER.signedView(est)].map((e) => Math.round(CER.estimateValue(e) * 100)) : [priceSnapshot.totalCents];
   const stale = (same && Number(from.totalCents) > 0 && !totals.includes(Number(from.totalCents)))
-    || (!!from && CER.addressMoved(from.addr, same ? est : null, lead));
-  return { stale, madeAddr: CER.addressesOf(est, lead), termsFrom };
+    || (!!from && PA.addressMoved(from.addr, same ? est : null, lead));
+  return { stale, madeAddr: PA.addressesOf(est, lead), termsFrom };
 }
 
 /** The error a route's transaction throws; every signing route answers `_http` with `_msg`. */
@@ -332,4 +333,4 @@ async function refusalAtSend(db, { leadId, lead, ownerUid, estimateId, separateW
     + '. If this estimate replaces it, don’t send it: a signed paper can’t be changed, and any change to signed work goes on a change order. If it is separate work, confirm that and send it.';
 }
 
-module.exports = { signedOn, conflict, replacedIds, jobStart, load, refusal, refusalOnLoad, refusalError, refusalAtSend, closeReplaced, showAgain, offerOf, isShared, isHidden, isOfferEnvelope, paperMoved, madeFrom, TERMS_DOC_TYPES, tellRepChanged, ALREADY_MSG, HIDDEN_MSG, CHANGED_MSG, CHANGED_AT_SEND };
+module.exports = { signedOn, conflict, replacedIds, jobStart, load, refusal, refusalOnLoad, refusalError, refusalAtSend, closeReplaced, showAgain, offerOf, isShared, isHidden, isOfferEnvelope, paperMoved, madeFrom, addressesOf: PA.addressesOf, TERMS_DOC_TYPES, tellRepChanged, ALREADY_MSG, HIDDEN_MSG, CHANGED_MSG, CHANGED_AT_SEND };

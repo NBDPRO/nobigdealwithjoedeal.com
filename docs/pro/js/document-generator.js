@@ -1448,11 +1448,11 @@ window.NBDDocGen = {
     const lead = [window._currentLead, window._leadDoc].find((o) => o && (!o.id || o.id === leadId)) || {};
     const name = [lead.firstName, lead.lastName].filter(Boolean).join(' ') || lead.name || '';
     // Made before the estimate or the address changed: read here, not signed (functions/signed-work.js refuses its link the same way).
-    const from = row.pricedFrom, CER = window.NBDCustomerEstimateRows;
-    if (from && CER && CER.addressMoved) {
+    const from = row.pricedFrom, CER = window.NBDCustomerEstimateRows, PA = window.NBDPaperAddress;
+    if (from && CER && PA) {
       const est = [].concat(window._customerEstimates || [], window._estimates || []).find((e) => e && e.id === from.estimateId) || null;
       const totals = est ? [est, CER.signedView(est)].map((e) => Math.round(CER.estimateValue(e) * 100)) : [];
-      if ((est && Number(from.totalCents) > 0 && !totals.includes(Number(from.totalCents))) || CER.addressMoved(from.addr, est, lead)) {
+      if ((est && Number(from.totalCents) > 0 && !totals.includes(Number(from.totalCents))) || PA.addressMoved(from.addr, est, lead)) {
         return { held: 'The estimate or the address changed after this was made. Make a new one to sign.', opts: { leadId, docLabel: typeName, docType: type } };
       }
     }

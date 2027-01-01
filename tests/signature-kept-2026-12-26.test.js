@@ -78,7 +78,7 @@ function page(o) {
     NBDFlags: { enabled: (k) => k === 'docEvidenceFoundation' },
   });
   if (env.sandbox) { env.sandbox.showToast = showToast; env.sandbox.Blob = env.sandbox.Blob || function (x) { this.x = x; }; }
-  return { G: env.win.NBDDocGen, win: env.win, log };
+  return { G: env.win.NBDDocGen, win: env.win, log, env };
 }
 const ROW = { id: 'd1', docType: 'change_order', typeName: 'Change Order', htmlPath: 'documents/U1/L1/a.html', signed: false, legacy: false, status: 'draft' };
 const rowWrites = (log) => log.updates.filter((u) => u[0] === 'leads/L1/documents/d1').map((u) => u[1]);
@@ -134,12 +134,16 @@ const rowWrites = (log) => log.updates.filter((u) => u[0] === 'leads/L1/document
   }
   {
     // Made from an estimate, or for an address, that has changed since (Lincoln, 2026-12-31).
-    const { G, win } = page();
-    const CER = win.NBDCustomerEstimateRows;
+    const { G, win, env } = page();
+    H.load(env, 'docs/pro/js/paper-address.js');
+    const read = (f) => require('fs').readFileSync(require('path').join(__dirname, '..', f), 'utf8');
+    ok('the browser and server copies of paper-address.js are the same', read('docs/pro/js/paper-address.js') === read('functions/paper-address.js'));
+    const group = (/docgen: \[([\s\S]*?)\n    \]/.exec(read('docs/pro/js/script-loader.js')) || [])[1] || '';
+    ok('it loads with the document generator, not at start-up', group.includes("'js/paper-address.js?v=") && !/paper-address/.test(read('docs/pro/dashboard.html') + read('docs/pro/customer.html')));
     const made = (from) => G.storedDocHooks('L1', Object.assign({}, ROW, { docType: 'payment_agreement', pricedFrom: from }), HTML);
     win._currentLead.address = '1 Test St, Cincinnati, OH 45202';
     win._customerEstimates = [{ id: 'E1', grandTotal: 1100 }];
-    ok('this page has the rows helper', !!(CER && CER.addressMoved));
+    ok('this page has both helpers', !!(win.NBDCustomerEstimateRows && win.NBDPaperAddress));
     const good = await made({ estimateId: 'E1', totalCents: 110000, addr: { est: '', lead: '1 test st cincinnati OH' } });
     ok('up to date: it can be signed here', !!good && !good.held && !!good.opts.onSave, good && good.held);
     const old = await made({ estimateId: 'E1', totalCents: 100000 }), moved = await made({ addr: { est: '', lead: '9 Other Rd, Covington, KY 41011' } });

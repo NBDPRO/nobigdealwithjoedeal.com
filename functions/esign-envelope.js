@@ -556,7 +556,7 @@ exports.sendEsignEnvelope = onCall(
         const es = await db.doc(`estimates/${env.estimateId}`).get();
         if (es.exists && SWK.paperMoved({ priced: env.pricedSnapshot, addr: env.madeAddr }, es.data(), lead)) throw new HttpsError('failed-precondition', SWK.CHANGED_AT_SEND);
       } else if (lead && !ESL.normalizeSigners(env).some((s) => s.status === 'signed')) {
-        await ref.set({ madeAddr: require('./customer-estimate-rows').addressesOf(null, lead) }, { merge: true });
+        await ref.set({ madeAddr: SWK.addressesOf(null, lead) }, { merge: true });
       }
     }
     if (!Array.isArray(env.fields) || env.fields.length === 0) {
@@ -851,7 +851,7 @@ exports.sendEstimateEnvelope = onCall(
       // when it is signed (signed-price.js), even if the estimate is edited
       // while the link is out (review R6-2-2).
       pricedSnapshot: require('./customer-estimate-rows').signedPriceSnapshot(est),
-      madeAddr: require('./customer-estimate-rows').addressesOf(est, lead),
+      madeAddr: SWK.addressesOf(est, lead),
       pricedAtMs,
       title,
       sourcePath,
