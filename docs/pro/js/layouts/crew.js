@@ -250,6 +250,7 @@
     lanes.push(byKey.none);
     lanes.forEach(function (ln) {
       ln.cert = ln.sub ? PL().certStatus(ln.sub, c.today || monday) : null;
+      ln.ended = !!ln.sub && PL().insuranceEnded(ln.sub, c.today || monday);
     });
     return { lanes: lanes, total: total };
   }
@@ -309,10 +310,12 @@
     if (!Object.keys(fields).length) return { ok: false, message: '', noop: true };
 
     var after = Object.assign({}, lead, fields);
+    var stop = PL().insuranceStop(subOfLane(laneKeyOf(after, subs), subs), lead, fields, c.today);
+    if (stop) return { ok: false, message: stop };
     return { ok: true, fields: fields, range: rangeOf(after), warnings: warningsFor(after, c) };
   }
 
-  /** Every reason to look twice at `lead` as it stands (warn, never block). */
+  /** Every reason to look twice at `lead` as it stands. A new pick or a new day the sub's insurance doesn't cover is refused (planMove). */
   function warningsFor(lead, ctx) {
     var c = ctx || {};
     var subs = c.subs || [];
@@ -335,7 +338,8 @@
     var sub = subOfLane(key, subs);
     if (sub) {
       var cert = PL().certStatus(sub, r.start);
-      if (cert.state === 'expired') out.push(cert.label + ' — get a current certificate before they work.');
+      if (PL().insuranceEnded(sub, today)) out.push(PL().LAPSED);
+      else if (cert.state === 'expired') out.push(PL().ENDS_FIRST);
       else if (cert.state === 'none') out.push(sub.name + ' has no insurance certificate on file.');
       else if (cert.state === 'soon') out.push(cert.label + '.');
     }
@@ -563,7 +567,7 @@
           (flags.length ? '<span class="cw-b-flags">' + flags.map(function (f) { return '<em>' + esc(f) + '</em>'; }).join('') + '</span>' : '') +
           '</div>';
       }).join('');
-      var cert = ln.cert && (ln.cert.state === 'expired' || ln.cert.state === 'none') ? '<small class="cw-cert">' + esc(ln.cert.state === 'none' ? 'No certificate' : 'Certificate expired') + '</small>' : '';
+      var cert = ln.ended || (ln.cert && ln.cert.state === 'none') ? '<small class="cw-cert">' + (ln.ended ? 'Insurance ended' : 'No certificate') + '</small>' : '';
       return '<div class="cw-row cw-lane ' + color + '"><div class="cw-lane-name"><b>' + esc(ln.name) + '</b>' +
         (ln.trade ? '<small>' + esc(ln.trade) + '</small>' : '') + cert + '</div>' +
         '<div class="cw-track"><div class="cw-cells">' + cells + '</div><div class="cw-blocks">' + blocks + '</div></div></div>';
@@ -574,7 +578,7 @@
         return '<div class="cw-chip" role="button" tabindex="0" data-lead="' + esc(t.leadId) + '" data-cw-drag="tray">' +
           '<span class="cw-grip" aria-hidden="true">&#8942;&#8942;</span><b>' + esc(t.name) + '</b><small>' +
           esc(t.week ? (t.weekPassed ? 'Week of ' + shortDate(t.week) + ' passed' : 'Week of ' + shortDate(t.week)) : stageLabel(t.stage)) + '</small></div>';
-      }).join('') + '</div><p class="cw-hint">Drag a job onto a crew and a day, or tap it to open. Nothing is blocked; warnings show what to check.</p>'
+      }).join('') + '</div><p class="cw-hint">Drag a job onto a crew and a day, or tap it to open. Warnings show what to check.</p>'
         : '<p class="cw-hint"' + (W._leadsLoaded === true ? '>Every signed job has a day.' : ' role="status">Loading your jobs...') + '</p>') + '</section>';
     var noSubs = DATA.subs.length ? ''
       : subsState === 'loading' ? '<p class="cw-hint" role="status">Loading your crews...</p>'
@@ -621,7 +625,8 @@
     var w = canWrite();
     var opts = '<option value="none"' + (key === 'none' ? ' selected' : '') + '>No crew yet</option>' +
       DATA.subs.filter(function (s) { return s.active !== false || ('sub:' + s.id) === key; }).map(function (s) {
-        return '<option value="sub:' + esc(s.id) + '"' + (('sub:' + s.id) === key ? ' selected' : '') + '>' + esc(s.name + (s.trade ? ' · ' + s.trade : '')) + '</option>';
+        var ended = PL().insuranceEnded(s, c.today);
+        return '<option value="sub:' + esc(s.id) + '"' + (('sub:' + s.id) === key ? ' selected' : ended ? ' disabled' : '') + '>' + esc(s.name + (s.trade ? ' · ' + s.trade : '') + (ended ? ' — insurance ended' : '')) + '</option>';
       }).join('') +
       (key.indexOf('legacy:') === 0 ? '<option value="' + esc(key) + '" selected>' + esc(str(l.crew)) + ' (not on the roster)</option>' : '');
     var warns = warningsFor(l, c);
@@ -712,6 +717,13 @@
     if (reg && typeof reg.loadSmartCalendar === 'function') { try { reg.loadSmartCalendar(); } catch (e) {} }
   }
 
+  /** Undo is a save too: it can't put back a sub or a day the sub's insurance doesn't cover. */
+  function undo(id, prev) {
+    var l = leadById(id), stop = l ? PL().insuranceStop(subOfLane(laneKeyOf(Object.assign({}, l, prev), DATA.subs), DATA.subs), l, prev, todayYmd()) : '';
+    if (stop) { toast(stop, 'error'); return Promise.resolve(); }
+    return write(id, prev).then(function () { S.notice = null; S.busyHtml = ''; render(); }).catch(function (e) { toast('Could not undo: ' + ((e && e.message) || ''), 'error'); });
+  }
+
   function askBusy(plan, id) {
     var G = W.NBDGoogleCalendarUI;
     S.busyHtml = '';
@@ -753,9 +765,7 @@
       W.showToast({
         message: 'Saved: ' + nameOf(lead) + (plan.warnings.length ? ' — ' + plan.warnings.length + (plan.warnings.length === 1 ? ' thing' : ' things') + ' to check' : ''),
         type: plan.warnings.length ? 'info' : 'success', duration: 9000, undoText: 'Undo',
-        undoAction: function () {
-          write(id, prev).then(function () { S.notice = null; S.busyHtml = ''; render(); }).catch(function (e) { toast('Could not undo: ' + ((e && e.message) || ''), 'error'); });
-        },
+        undoAction: function () { undo(id, prev); },
       });
     }
   }
@@ -862,6 +872,8 @@
     var chk = SW().check(fields);
     if (!chk.ok) { if (msg) msg.textContent = (SW().ERRORS && SW().ERRORS[chk.error]) || 'Check the date and time.'; return; }
     var after = Object.assign({}, l, fields);
+    var stop = PL().insuranceStop(subOfLane(laneKeyOf(after, DATA.subs), DATA.subs), l, fields, todayYmd());
+    if (stop) { if (msg) msg.textContent = stop; return; }
     var plan = { fields: fields, range: rangeOf(after), warnings: warningsFor(after, ctx()) };
     var prev = previous(l, fields);
     saving[id] = true;
@@ -872,7 +884,7 @@
       if (plan.range && (plan.range.start < S.monday || plan.range.start > addDays(S.monday, 6))) S.monday = mondayOf(plan.range.start);
       render();
       if (typeof W.showToast === 'function') W.showToast({ message: 'Saved: ' + nameOf(l), type: 'success', duration: 9000, undoText: 'Undo',
-        undoAction: function () { write(id, prev).then(function () { render(); }).catch(function () {}); } });
+        undoAction: function () { undo(id, prev); } });
     }).catch(function (e) {
       delete saving[id];
       if (msg) msg.textContent = 'Could not save: ' + ((e && (e.code || e.message)) || 'unknown');
@@ -927,8 +939,9 @@
       commit(id, { date: addDays(r.start, k === 'ArrowRight' ? 1 : -1) }, 'Moved');
     } else if (k === 'ArrowUp' || k === 'ArrowDown') {
       ev.preventDefault();
-      var keys = weekBoard(leads(), S.monday, ctx()).lanes.map(function (x) { return x.key; });
-      var i = keys.indexOf(laneKeyOf(lead, DATA.subs));
+      var cur = laneKeyOf(lead, DATA.subs);
+      var keys = weekBoard(leads(), S.monday, ctx()).lanes.filter(function (x) { return !x.ended || x.key === cur; }).map(function (x) { return x.key; });
+      var i = keys.indexOf(cur);
       var to = keys[i + (k === 'ArrowDown' ? 1 : -1)];
       if (to) commit(id, { laneKey: to }, 'Moved');
     }

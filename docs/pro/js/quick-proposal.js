@@ -343,6 +343,8 @@
     }
     S.html = QQ.renderHtml(S.model);
     S.step = 'paper';
+    // The customer reads this screen, so not the rep's own line, which stays in Quick Quote (Lincoln, 2026-12-31).
+    if (S.model.terms.kind === 'unclear') S.err = 'Payment terms will be added once we confirm the property address.';
     if (!S.shownAt) S.shownAt = Date.now();
     paint();
     prepare();
@@ -455,8 +457,12 @@
     var lead = (window._leads || []).filter(function (x) { return x && x.id === S.cust.id; })[0] || {};
     var f = P.fieldsFor({ date: d, days: 1 }, lead);
     if (!f.ok) { note.textContent = f.message; return; }
+    var id = S.cust.id;
     try {
-      await settle(window.updateDoc(window.doc(window.db, 'leads', S.cust.id), Object.assign({}, f.fields, { updatedAt: window.serverTimestamp() })));
+      // The sub on the job has to be insured to its last day (production.js dateRefusal). No check, no save.
+      var no = lead.subId ? await window.NBDProduction.dateRefusal(lead, f.fields) : '';
+      if (no) { note.textContent = no; return; }
+      await settle(window.updateDoc(window.doc(window.db, 'leads', id), Object.assign({}, f.fields, { updatedAt: window.serverTimestamp() })));
       Object.assign(lead, f.fields);
       note.textContent = 'On the schedule for ' + QQ.longDate(d) + '.';
     } catch (e) { note.textContent = 'The date was not saved. Try again.'; }

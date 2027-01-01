@@ -25,7 +25,9 @@
  *
  * Nothing here sends anything: the job sheet and the homeowner reminders go
  * out from Jo's own phone (NBDPhoneShare / sms: / mailto:), and only when he
- * taps. Warnings warn; nothing is blocked (Jo, 2026-09-29).
+ * taps. Warnings warn; nothing is blocked (Jo, 2026-09-29), except one: a sub
+ * whose insurance has ended, or ends before the job does, can't be picked, given a work day or (ended) sent the job
+ * sheet (Joe, 2026-12-31; production-logic.js insuranceStop).
  * Crews are independent subcontractors — never "employees" or "our team".
  * CSP: delegated listeners, no inline handlers, no style attributes.
  */
@@ -58,6 +60,8 @@
   // ═══ the sub roster ══════════════════════════════════════════════════
   let _subs = null;
   let _subsP = null;
+  let _subsBad = false;   // the last try at the list failed, so no sub's insurance can be checked
+  const NOT_CHECKED = 'The date was not saved. Try again.';
   function subs() { return (_subs || []).slice(); }
   function activeSubs() { return subs().filter((s) => s.active !== false); }
   function subById(id) { return id ? (_subs || []).find((s) => s.id === id) || null : null; }
@@ -74,7 +78,9 @@
         snap.forEach((d) => out.push(Object.assign({ id: d.id }, d.data())));
         out.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
         _subs = out;
+        _subsBad = !out.length && !!(snap.metadata && snap.metadata.fromCache);   // no signal and nothing kept on this phone
       } catch (e) {
+        _subsBad = true;
         console.warn('[production] subs load failed:', e && e.message);
         _subs = _subs || [];
       }
@@ -106,7 +112,8 @@
     if (sel && sel.active === false) list.push(sel);
     for (const s of list) {
       const c = P().certStatus(s, todayYmd());
-      h += '<option value="' + esc(s.id) + '"' + (s.id === selectedId ? ' selected' : '') + '>' + esc(s.name + (s.trade ? ' · ' + s.trade : '') + (c.state === 'expired' ? ' — cert expired' : c.state === 'none' ? ' — no cert' : '')) + '</option>';
+      const ended = P().insuranceEnded(s, todayYmd());
+      h += '<option value="' + esc(s.id) + '"' + (s.id === selectedId ? ' selected' : ended ? ' disabled' : '') + '>' + esc(s.name + (s.trade ? ' · ' + s.trade : '') + (ended ? ' — insurance ended' : c.state === 'none' ? ' — no cert' : '')) + '</option>';
     }
     // The old free-text Crew value (no roster sub behind it) stays selectable,
     // so opening and re-saving a lead never wipes it.
@@ -130,6 +137,18 @@
     if (!val) return P().subFieldsFor(null);
     const s = subById(val);
     return s ? P().subFieldsFor(s) : {};
+  }
+  /** Why the sub picked in a <select> can't go on `lead`, or can't work the days in `fields` ('' = it can). The sub already on the job stays. */
+  function subRefusal(v, lead, fields) {
+    return v ? P().insuranceStop(subById(v), lead, Object.assign({}, fields, { subId: v }), todayYmd()) : '';
+  }
+  /** The same for a screen that only sets the job's days: the sub already on it has to be insured to the last one. */
+  async function dateRefusal(lead, fields) {
+    if (!lead || !lead.subId) return '';
+    await loadSubs(_subsBad);
+    // The sub list didn't load: new days wait until it does (asked as if the insurance had ended); anything else still saves.
+    if (_subsBad && P().insuranceStop({ insuranceExpiry: '2000-01-01' }, lead, fields, todayYmd())) return NOT_CHECKED;
+    return subRefusal(lead.subId, lead, fields);
   }
   function subFieldsFromSelect(selectId) {
     const el = $(selectId);
@@ -173,7 +192,7 @@
       return out.filter((o) => !o.deleted);
     } catch (e) {
       console.warn('[production] orders load failed:', e && e.message);
-      return [];
+      return Object.assign([], { failed: true });
     }
   }
 
@@ -422,6 +441,10 @@
 
   function sheetEditor(l) {
     const sub = subById(l.subId);
+    if (P().insuranceEnded(sub, todayYmd())) {
+      return '<div class="pr-edit" data-pr-edit="sheet"><div class="pr-h">Send the job sheet to ' + esc(sub.name) + '</div><div class="pr-warn">⚠ ' + esc(P().LAPSED) + '</div>' +
+        '<div class="pr-row"><button type="button" class="btn btn-ghost pr-small" data-pr-action="roster">Manage subs</button></div></div>';
+    }
     if (wantsEs(sub) && !window.NBDCrewSpanish) loadSpanish(sub).then(paintSheet);
     const sheet = sheetOf(l, _cp.orders, sub);
     return '<div class="pr-edit" data-pr-edit="sheet">' +
@@ -454,13 +477,17 @@
         (c.id === 'after_photos' ? ' <span class="pr-muted">(' + photos + ' After photo' + (photos === 1 ? '' : 's') + ')</span>' : '') + '</label>').join('') + '</div>';
   }
 
-  function renderPanel() {
+  // keep: a redraw nobody asked for (something finished loading) leaves a form that is being filled in alone.
+  function renderPanel(keep) {
     const host = $('productionPanel');
     const l = _cp.lead;
     if (!host || !l) return;
     host.hidden = false;
     const sub = subById(l.subId);
     const steps = P().stripSteps(l, _cp.orders, sub, todayYmd());
+    const strip = keep && _cp.typed && host.querySelector('.pr-strip');
+    if (strip) { strip.outerHTML = stripHtml(steps); return; }
+    _cp.typed = false;
     let ed = '';
     const o = _cp.open;
     if (o === 'permit') ed = permitEditor(l);
@@ -473,6 +500,7 @@
       (canWrite() ? '<button type="button" class="btn btn-ghost pr-small" data-pr-action="sheet">📤 Send to sub</button>' : '') + '</div>' +
       stripHtml(steps) + (canWrite() ? ed : '') + '<div class="pr-msg" id="prMsg" aria-live="polite"></div>' + afterChecklistHtml(l);
     if (o === 'sub' && l.subId) subWarningsHtml(l.subId, P().jobRange(l), _cp.leadId).then((h) => { const w = $('prSubWarn'); if (w) w.innerHTML = h; });
+    window.NBDSubSignoff?.render();   // another sub on the job is another link
   }
 
   async function refreshCustomer(force) {
@@ -486,12 +514,25 @@
       await loadSubs();
       _cp.orders = await loadOrders(id, _cp.lead);
     }
-    renderPanel();
+    renderPanel(true);
+    // Flood zone and city permits on a tap (flag propertyFacts): nothing loads with it off.
+    if (window.NBDFlags?.enabled('propertyFacts')) window.ScriptLoader.load('/pro/js/property-facts.js?v=1').then(() => window.NBDPropertyFacts.render());
+    // A supplier's bills beside what was ordered: that file draws itself.
+    if (window.NBDFlags?.enabled('supplierBillCheck')) window.ScriptLoader.load('/pro/js/supplier-bills.js?v=1');
     // The wrapper photo beside the ordered color (flag shingleColorCheck): nothing loads with it off.
     if (window.NBDFlags?.enabled('shingleColorCheck')) window.ScriptLoader.load('/pro/js/shingle-color-check.js?v=1').then(() => window.NBDShingleCheck.render());
+    // The check before an order is placed, kits, deliveries in parts and the materials badge: that file draws itself.
+    if (window.NBDFlags?.enabled('materialOrderSteps')) window.ScriptLoader.load('/pro/js/material-orders.js?v=1');
     if (window.NBDFlags?.enabled('subCoverage')) window.ScriptLoader.load('/pro/js/sub-coverage.js?v=2');
+    // Internal and shared photo numbers in the Photos tab (flag photoNumbers).
+    if (window.NBDFlags?.enabled('photoNumbers')) {
+      ['/pro/css/photo-numbers.css?v=1', '/pro/js/photo-numbers-logic.js?v=1', '/pro/js/photo-numbers.js?v=1']
+        .reduce((p, s) => p.then(() => window.ScriptLoader.load(s)), Promise.resolve()).then(() => window.NBDPhotoNumbers.start());
+    }
     // Who has a crew login, and who can open this job with one (flag crewLogin; the owner and admins only, the panel checks).
     if (window.NBDFlags?.enabled('crewLogin')) window.ScriptLoader.load('/pro/js/crew-logins.js?v=1').then(() => window.NBDCrewLogins.render(), () => {});
+    // Who's going, who went and what they were paid (flag jobCrewPay; the owner's login only, the panel and the rules check).
+    if (window.NBDFlags?.enabled('jobCrewPay')) window.ScriptLoader.load('/pro/js/job-crew-pay.js?v=1').then(() => window.NBDJobCrewPay.render(), () => {});
     // The signed estimate's lock, its change log and "What was approved" (flag estimateRecord).
     if (window.NBDFlags?.enabled('estimateRecord')) {
       ['/pro/css/estimate-record.css?v=1', '/pro/js/change-order-paper.js?v=1', '/pro/js/estimate-record-logic.js?v=1', '/pro/js/estimate-record.js?v=1', '/pro/js/approved-sheet.js?v=1']
@@ -502,8 +543,12 @@
     // Crew sheet + material order from the signed estimate: loads once one is signed.
     const R = window.NBDCustomerEstimateRows;
     if (canWrite() && window.ScriptLoader && R && (window._customerEstimates || []).some(R.hasSignedPrice)) window.ScriptLoader.load('/pro/js/signed-paperwork.js?v=8').then(() => window.NBDSignedPaperwork.render(), () => {});
+    // A link for the sub to read this job sheet and say so, no login (flag subSignoff).
+    if (canWrite() && window.NBDFlags?.enabled('subSignoff')) window.ScriptLoader.load('/pro/js/sub-signoff.js?v=1').then(() => window.NBDSubSignoff.render(), () => {});
     // The crew sheet and supplement packets as server PDFs, under that panel (flag crewSupplementPdfs).
     if (canWrite() && window.NBDFlags?.enabled('crewSupplementPdfs')) window.ScriptLoader.load('/pro/js/job-pdfs.js?v=1').then(() => window.NBDJobPdfs.render(), () => {});
+    // The dated daily log for this job, typed or spoken (flag dailyLog).
+    if (window.NBDFlags?.enabled('dailyLog')) window.ScriptLoader.load('/pro/js/daily-log.js?v=1').then(() => window.NBDDailyLog.render(), () => {});
   }
 
   function msg(t) { const m = $('prMsg') || $('prRosterMsg'); if (m) m.textContent = t || ''; }
@@ -552,6 +597,8 @@
         return;
       }
       if (act === 'save-sub') {
+        const no = subRefusal($('prSubSel').value, l);
+        if (no) { msg(no); return; }
         const f = subFieldsFromValue($('prSubSel').value);
         await patchLead(f);
         toast(f.crew ? f.crew + ' is on this job ✓' : 'Sub cleared', 'success');
@@ -563,6 +610,8 @@
         if (!PL) throw new Error('Scheduling is still loading — try again.');
         const out = PL.fieldsFor({ date: $('prDate').value, start: $('prTime').value, days: $('prDays').value, week: $('prWeek').value });
         if (!out.ok) { msg(out.message); return; }
+        const no = await dateRefusal(l, out.fields);
+        if (no) { msg(no); return; }
         await patchLead(out.fields);
         _cp.open = null; toast('Start saved ✓', 'success'); renderPanel();
         return;
@@ -605,11 +654,18 @@
     }
   }
 
+  /** The job sheet's text for this lead's sub, both languages when the sub has Spanish on. */
+  async function jobSheetText(lead, orders) {
+    const sub = subById(lead && lead.subId);
+    await loadSpanish(sub);
+    return sheetOf(lead, orders || [], sub).text;
+  }
+
   /** The job sheet out of Jo's own phone (share sheet; sms: to the sub on a desktop). */
   async function sendJobSheet(lead, orders) {
     const sub = subById(lead && lead.subId);
-    await loadSpanish(sub);
-    const text = sheetOf(lead, orders || [], sub).text;
+    if (P().insuranceEnded(sub, todayYmd())) { toast(P().LAPSED, 'error'); return { shared: false }; }
+    const text = await jobSheetText(lead, orders);
     const share = window.NBDPhoneShare;
     if (share && typeof share.share === 'function') {
       // recipient 'crew': the sub's number is checked against the STOP and
@@ -663,10 +719,14 @@
   // ── rain-day push ──
   const _rain = { id: null, n: 1, plan: [], warn: {}, seq: 0 };
   function closeRain() { const o = $('prRainSheet'); if (o) o.remove(); _rain.id = null; }
+  // A job whose sub's insurance would be over by the new day stays where it is, and says why.
+  const rainMoves = () => _rain.plan.filter((p) => !p.stop);
   function rainHtml() {
+    const go = rainMoves().length;
     const rows = _rain.plan.map((p) => '<li class="pr-rain-row"><b>' + esc(p.name) + '</b> ' +
       esc(P().shortDate(p.from.start) + (p.from.end !== p.from.start ? '–' + P().shortDate(p.from.end) : '')) + ' → <b>' +
       esc(P().shortDate(p.to.start) + (p.to.end !== p.to.start ? '–' + P().shortDate(p.to.end) : '')) + '</b>' +
+      (p.stop ? '<div class="pr-warn">⚠ Not moved. ' + esc(p.stop) + '</div>' : '') +
       '<div class="gcal-conflict">' + (_rain.warn[p.id] || '') + '</div></li>').join('');
     return '<div class="pr-sheet-card" role="dialog" aria-modal="true" aria-labelledby="prRainTitle">' +
       '<div class="pr-h" id="prRainTitle">Rain day — push this job and everything after it</div>' +
@@ -674,13 +734,14 @@
       (rows ? '<ol class="pr-rain-list">' + rows + '</ol>' : '<div class="pr-muted">Nothing to move.</div>') +
       '<div class="pr-muted">Weekends are skipped. Week-only plans and leads that are not signed work stay put. Conflicts warn; you can still save.</div>' +
       '<div class="pr-msg" id="prRainMsg" aria-live="polite"></div>' +
-      '<div class="pr-row"><button type="button" class="btn btn-orange" data-pr-action="rain-save"' + (_rain.plan.length ? '' : ' disabled') + '>Move ' + _rain.plan.length + ' job' + (_rain.plan.length === 1 ? '' : 's') + '</button>' +
+      '<div class="pr-row"><button type="button" class="btn btn-orange" data-pr-action="rain-save"' + (go ? '' : ' disabled') + '>Move ' + go + ' job' + (go === 1 ? '' : 's') + '</button>' +
       '<button type="button" class="btn btn-ghost" data-pr-action="rain-close">Cancel</button></div></div>';
   }
   function paintRain() { const o = $('prRainSheet'); if (o) o.innerHTML = rainHtml(); }
   function planRain() {
     const norm = typeof window.normalizeStage === 'function' ? (s) => { try { return window.normalizeStage(s); } catch (_) { return String(s || '').toLowerCase(); } } : undefined;
     _rain.plan = P().rainPushPlan(window._leads || [], _rain.id, _rain.n, { normalize: norm });
+    _rain.plan.forEach((p) => { const l = (window._leads || []).find((x) => x && x.id === p.id); p.stop = l ? subRefusal(l.subId, l, p.fields) : ''; });
     _rain.warn = {};
     const seq = ++_rain.seq;
     paintRain();
@@ -703,18 +764,19 @@
     ov.className = 'pr-overlay'; ov.id = 'prRainSheet';
     document.body.appendChild(ov);
     planRain();
+    if (!_subs) loadSubs().then(() => { if (_rain.id === leadId) planRain(); });
   }
   async function saveRain() {
     const m = $('prRainMsg');
     // Every move goes through NBDScheduleWindow.check BEFORE anything is
     // written: one bad window and nothing moves.
-    for (const p of _rain.plan) {
+    for (const p of rainMoves()) {
       const c = SW().check(p.fields);
       if (!c.ok) { if (m) m.textContent = p.name + ': ' + ((SW().ERRORS && SW().ERRORS[c.error]) || 'check the dates') + ' — nothing was moved.'; return; }
     }
     if (!window.updateDoc) { if (m) m.textContent = 'Not connected yet.'; return; }
     let n = 0;
-    for (const p of _rain.plan) {
+    for (const p of rainMoves()) {
       await window.updateDoc(window.doc(window.db, 'leads', p.id), Object.assign({}, p.fields, { updatedAt: ts() }));
       const l = (window._leads || []).find((x) => x && x.id === p.id);
       if (l) Object.assign(l, p.fields);
@@ -727,17 +789,18 @@
   }
 
   // ═══ dashboard: busy strip, tomorrow's installs, Today ═══════════════
-  let _busy = null, _busyAt = 0;
+  let _busy = null, _busyAt = 0, _busyN = 0, _drawN = 0;   // the N's: only the newest ask is kept, only the newest drawing stays
   async function busyBlocks(today) {
     if (_busy && Date.now() - _busyAt < 5 * 60000) return _busy;
     const G = window.NBDGoogleCalendarUI;
     if (!G || typeof G.busyBetween !== 'function') return [];
     const from = SW().localToUtcMs(today, '00:00');
     const to = SW().localToUtcMs(SW().addDays(today, 7), '00:00');
+    const n = ++_busyN;
     const r = await G.busyBetween(from, to);
-    _busy = (r && r.configured && r.blocks) || [];
-    _busyAt = Date.now();
-    return _busy;
+    const b = (r && r.configured && r.blocks) || [];
+    if (n === _busyN) { _busy = b; _busyAt = Date.now(); }
+    return b;
   }
 
   function stripDayHtml(d) {
@@ -775,9 +838,10 @@
           '<div class="bs-hours"><span class="bs-label"></span><span class="bs-hrs"><span>7a</span><span>10a</span><span>1p</span><span>4p</span><span>7p</span></span></div>' +
           days.map(stripDayHtml).join('');
       };
+      const n = ++_drawN;
       draw(_busy || [], _tenantOrders || []);
       const [blocks, orders] = await Promise.all([busyBlocks(today).catch(() => []), loadTenantOrders().catch(() => [])]);
-      draw(blocks || [], orders || []);
+      if (n === _drawN) draw(blocks || [], orders || []);
     }
     renderTodaySection();
   }
@@ -900,6 +964,7 @@
   let _startTimer = null;
   document.addEventListener('input', (ev) => {
     const t = ev.target;
+    if (t && t.closest && t.closest('#productionPanel .pr-edit')) _cp.typed = true;
     if (!t || !['prDate', 'prTime', 'prDays'].includes(t.id)) return;
     clearTimeout(_startTimer);
     _startTimer = setTimeout(async () => {
@@ -962,12 +1027,12 @@
   window.addEventListener('hashchange', bootSchedule);
   window.addEventListener('nbd:flags-loaded', bootCustomer);
   window.addEventListener('nbd:data-refreshed', () => { bootSchedule(); if ($('productionPanel') && _cp.leadId) refreshCustomer(); });
-  window.addEventListener('nbd:subs-changed', () => { if (_cp.lead && $('productionPanel')) renderPanel(); });
+  window.addEventListener('nbd:subs-changed', () => { if (_cp.lead && $('productionPanel')) renderPanel(true); });
 
   window.NBDProduction = {
-    loadSubs, subs, subById, saveSub, fillSubSelect, subFieldsFromSelect, subFieldsFromValue, subOptionsHtml,
+    loadSubs, subs, subById, saveSub, fillSubSelect, subFieldsFromSelect, subFieldsFromValue, subRefusal, dateRefusal, subOptionsHtml,
     loadOrders, saveOrder, loadTenantOrders, tenantOrdersFailed: () => _tenantOrdersFailed, rowExtrasHtml, rowSubPatch, weatherBadge, loadWeather,
-    openRainPush, sendJobSheet, renderSchedExtras, renderTodaySection, onStageChange,
+    openRainPush, jobSheetText, sendJobSheet, renderSchedExtras, renderTodaySection, onStageChange,
     _refreshCustomer: refreshCustomer, _state: _cp,
   };
 })();

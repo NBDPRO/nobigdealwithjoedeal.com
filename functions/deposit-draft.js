@@ -105,7 +105,9 @@ async function draftDepositAfterSign(db, args, deps) {
       if (decision.action === 'create') {
         const invSnap = await tx.get(db.collection('invoices').where('leadId', '==', leadId).limit(50));
         const existingInvoices = (invSnap.docs || []).map((d) => Object.assign({ id: d.id }, d.data() || {}));
-        decision = D.decideDepositDraft(Object.assign({}, ctx, { existingInvoices }));
+        const plan = estimateId ? await tx.get(leadRef.collection('progress_plans').doc(estimateId)) : null;
+        const billingStages = !!(plan && plan.exists && ((plan.data() || {}).stages || []).length);
+        decision = D.decideDepositDraft(Object.assign({}, ctx, { existingInvoices, billingStages }));
       }
       // The homeowner accepted another tier on a line-item estimate and the
       // rep hasn't applied it yet (review R6-2-3, Jo 2026-10-07): no draft —

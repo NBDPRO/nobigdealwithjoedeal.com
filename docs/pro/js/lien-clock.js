@@ -90,7 +90,8 @@
     job = job || {};
     var st = String(job.state || '').toUpperCase();
     var out = { state: st, supported: false, suppressed: false, reason: '', steps: [], disclaimer: DISCLAIMER };
-    if (st !== 'OH' && st !== 'KY') { out.reason = 'State not supported (OH and KY only).'; return out; }
+    if (!st) { out.reason = 'Add the state (OH or KY) to the property address to use this clock.'; return out; }
+    if (st !== 'OH' && st !== 'KY') { out.reason = 'This clock covers Ohio and Kentucky only. The property is in ' + st + '.'; return out; }
     out.supported = true;
 
     if (st === 'KY' && job.isInsurance) {

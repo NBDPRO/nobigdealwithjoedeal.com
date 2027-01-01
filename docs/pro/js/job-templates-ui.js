@@ -174,6 +174,7 @@
     measTyped: {},           // the boxes the rep typed in: kept when a template is added (seedMeasurements)
     areaBasis: { rawSqft: {}, garageSqft: {} }, // how each typed roof area came about (roof-area-basis.js)
     measSeedKey: '',
+    measSrc: null, wasteLog: [], wasteFrom: {},   // measure-format.js (switch measureOneFormat)
     measOpen: false,
     step: 'library',         // library | preconfirm | preview | success
     host: 'view',            // 'view' (dashboard container) | 'modal' (picker)
@@ -222,7 +223,7 @@
   // customer opens again. In memory only: a reload starts clean, as before.
   function freshWork() {
     return { selected: [], choices: {}, collapsed: {}, tier: 'better', jobMode: 'cash', county: '', permit: null,
-      measurements: Object.assign({}, MEAS_DEFAULTS), measTyped: {}, areaBasis: { rawSqft: {}, garageSqft: {} }, measSeedKey: '', measOpen: false, qmNote: '',
+      measurements: Object.assign({}, MEAS_DEFAULTS), measTyped: {}, areaBasis: { rawSqft: {}, garageSqft: {} }, measSeedKey: '', measOpen: false, qmNote: '', measSrc: null, wasteLog: [], wasteFrom: {},
       lastPaper: null, lastResolved: null, workLead: null };
   }
   var setAside = {};
@@ -664,6 +665,39 @@
     state.measOpen = anyMeasurementDriven();
   }
 
+  // One measurement shape (switch measureOneFormat, off, 2026-12-29): js/measure-format.js
+  // says where the numbers came from and keeps who changed a waste percent. It also
+  // shows the garage's own waste box. Off, none of it runs.
+  function mfOn() { return !!(window.NBDFlags && typeof window.NBDFlags.enabled === 'function' && window.NBDFlags.enabled('measureOneFormat')); }
+  function mf() { return (mfOn() && window.NBDMeasureFormat) || null; }
+  function mfLoad() { if (mfOn() && !window.NBDMeasureFormat && window.ScriptLoader) window.ScriptLoader.load('js/measure-format.js?v=1'); }
+  function wastePct(mk) {
+    var v = Number(state.measurements[mk]);
+    if (mk === 'garageWastePct') return v > 0 ? v : null;
+    return v > 0 ? Math.round((v - 1) * 10000) / 100 : null;
+  }
+  function logWaste(mk, was) {
+    var u = window._user || {};
+    state.wasteLog = mf().addWaste(state.wasteLog, { which: mk === 'waste' ? 'house' : 'garage', from: was, to: wastePct(mk), by: u.displayName || u.email || '' });
+  }
+  // One entry per change, when the box is left (typing fires on every key).
+  function noteMeasTyped(mk, was, done) {
+    var F = mf();
+    if (!F) return;
+    if (!state.measSrc && /Lf$|^rawSqft$|^pitch$/.test(mk)) state.measSrc = F.from('hand');
+    if (mk !== 'waste' && mk !== 'garageWastePct') return;
+    if (!(mk in state.wasteFrom)) state.wasteFrom[mk] = was;
+    if (!done) return;
+    logWaste(mk, state.wasteFrom[mk]);
+    delete state.wasteFrom[mk];
+    var box = document.getElementById('jtWasteLog');
+    if (box) box.innerHTML = wasteLogHtml();
+  }
+  function wasteLogHtml() {
+    var F = mf();
+    return F ? state.wasteLog.map(function (e) { return '<div class="jt-row-desc">' + esc(F.wasteLine(e)) + '</div>'; }).join('') : '';
+  }
+
   // A QuickMeasure PDF fills the panel as if the rep had typed it, so a template
   // added later keeps these numbers. Waste: the report's, never below the pitch's.
   async function importQuickMeasure() {
@@ -671,18 +705,38 @@
     if (window.ScriptLoader) await window.ScriptLoader.load('js/quickmeasure-import.js?v=1');
     var QM = window.NBDQuickMeasure;
     if (!QM) { toast('The QuickMeasure import could not load. Try again in a moment.', 'error'); return; }
-    QM.open({ onApply: function (meas) {
+    QM.open({ walls: true, onApply: function (meas, report) {
       if (state.measSeedKey !== seedKey) return;   // the picks changed while the PDF was read
+      var wallNote = report && report.hasWalls ? fillWalls(report) : '';
+      if (report && report.hasRoof === false) { state.qmNote = QM.reportName(report) + ' report in. ' + wallNote; paintModal(); return; }
+      var F = mf();
+      if (F) { state.measSrc = F.from('import', meas); meas = F.toBuilder(state.measSrc); }
       var m = Object.assign({}, state.measurements, meas), v2 = window.EstimateBuilderV2;
+      var wasteWas = wastePct('waste');
       var own = (v2 && v2.wasteFactorForPitch) ? v2.wasteFactorForPitch((Number(m.pitch) || 6) / 12) : 1.15;
       m.waste = Math.max(own, Number(meas.reportWaste) || 0);
       Object.keys(MEAS_DEFAULTS).forEach(function (k) {
         if (meas[k] != null || k === 'waste') state.measurements[k] = state.measTyped[k] = m[k];
       });
+      if (F) logWaste('waste', wasteWas);
       if (meas.rawSqft != null) state.areaBasis.rawSqft = {};   // the report's area has the slope in it
-      state.qmNote = 'QuickMeasure report in. ' + QM.wasteNote(meas.reportWaste, m.waste) + ' Check stories and layers.';
+      state.qmNote = QM.reportName(report) + ' report in. ' + QM.wasteNote(meas.reportWaste, m.waste) + ' Check stories and layers.' + (wallNote ? ' ' + wallNote : '');
       paintModal();
     } });
+  }
+
+  // A wall report sizes the whole-house siding lines, as if the rep had typed them.
+  function fillWalls(report) {
+    var P = window.NBDMeasurePdf, n = 0;
+    state.selected.forEach(function (tid) {
+      var items = (getTpl(tid) || {}).items || [];
+      items.forEach(function (it, i) {
+        var c = (state.choices[tid] || [])[i], q = P && c ? P.wallQty(items, it, report) : null;
+        if (q != null) { c.qty = q; c.qtyTyped = true; n++; }
+      });
+    });
+    return n ? 'Wall numbers went on ' + n + ' siding line' + (n === 1 ? '' : 's') + (report.wallGross ? '. They count the windows and doors.' : '.') + ' Check them.'
+      : 'No whole-house siding line in this job takes the wall numbers.';
   }
 
   // A house roof and a garage roof on one job: the garage gets its own size box.
@@ -742,7 +796,9 @@
       taxOn: state.taxOn === true,
       minJobCharge: state.minJob || null,
       measurements: Object.assign({}, state.measurements),
-      measTyped: Object.assign({}, state.measTyped)
+      measTyped: Object.assign({}, state.measTyped),
+      measureSource: mfOn() ? state.measSrc : null,
+      wasteLog: mfOn() ? state.wasteLog : null
     };
   }
 
@@ -1904,6 +1960,11 @@
       return '<div><span class="jt-mini-lbl">' + esc(MEAS_LABELS[k] || k) + '</span>' +
         '<input type="number" step="any" class="jt-in jtx-wd100" data-jt-meas="' + esc(k) + '" value="' + esc(v == null ? '' : v) + '"></div>';
     }).join('');
+    if (mfOn()) {
+      mfLoad();
+      if (houseAndGarage()) fields += '<div><span class="jt-mini-lbl">Garage waste (%), blank uses its pitch’s own</span>' +
+        '<input type="number" step="any" min="0" max="100" class="jt-in jtx-wd100" data-jt-meas="garageWastePct" value="' + esc(wastePct('garageWastePct') == null ? '' : wastePct('garageWastePct')) + '"></div>';
+    }
     return '<div class="jt-meas">' +
       '<div class="jtx-fs12px-w700-corange">Measurements' +
       (driven && fields ? ' <span class="jtx-ceab308-w600-ttnone">— required: a selected template scales to real measurements</span>' : '') +
@@ -1911,8 +1972,8 @@
       (fields ? '<div class="jt-meas-grid">' + fields + '</div>' +
         '<div class="jt-area-note" id="jtArea-rawSqft" role="status">' + areaNote('rawSqft') + '</div>' +
         '<div class="jt-area-note" id="jtArea-garageSqft" role="status">' + areaNote('garageSqft') + '</div>' +
-        '<button type="button" class="jt-btn" data-jt-action="import-qm">📎 Import a QuickMeasure PDF</button>' +
-        '<div role="status">' + esc(state.qmNote || '') + '</div>'
+        '<button type="button" class="jt-btn" data-jt-action="import-qm">📎 ' + (window.NBDFlags && window.NBDFlags.enabled('measurePdfImport') ? 'Import a measurement PDF' : 'Import a QuickMeasure PDF') + '</button>' +
+        '<div role="status">' + esc(state.qmNote || '') + '</div>' + (mfOn() ? '<div id="jtWasteLog">' + wasteLogHtml() + '</div>' : '')
         : '<div class="jt-row-desc">No line in this job follows a measurement. Set the quantities on the lines.</div>') +
       '</div>';
   }
@@ -2158,7 +2219,8 @@
   function paintGarage(res) {
     var host = document.getElementById('jtGarage');
     if (!host) return;
-    var html = res && res.garageOpen ? '<div class="jt-unpriced-note">⚠ The garage roof is not in this price yet. ' + esc(GARAGE_ASK) + '</div>' : '';
+    var low = res && res.garageWasteLow;
+    var html = low ? '<div class="jt-unpriced-note">This garage’s pitch takes at least ' + esc(low.priced) + '% waste, so ' + esc(low.priced) + '% is priced, not ' + esc(low.typed) + '%.</div>' : res && res.garageOpen ? '<div class="jt-unpriced-note">⚠ The garage roof is not in this price yet. ' + esc(GARAGE_ASK) + '</div>' : '';
     if (host.innerHTML !== html) host.innerHTML = html;
   }
   function garageOpen() {
@@ -4383,7 +4445,7 @@
     try {
       // ── Measurements panel ──
       if (el.dataset.jtMeas !== undefined) {
-        var mk = el.dataset.jtMeas;
+        var mk = el.dataset.jtMeas, wasteWas = wastePct(mk);
         if (el.type === 'checkbox') state.measurements[mk] = !!el.checked;
         else {
           var mv = num(el.value);
@@ -4396,6 +4458,7 @@
         // An emptied box is no longer a measurement (0 typed is).
         if (el.type !== 'checkbox' && (String(el.value).trim() === '' || num(el.value) == null)) delete state.measTyped[mk];
         else state.measTyped[mk] = state.measurements[mk];
+        if (mfOn()) noteMeasTyped(mk, wasteWas, ev.type === 'change');
         paintAreaNotes();
         scheduleResolve();
         return;

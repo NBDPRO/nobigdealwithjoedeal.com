@@ -169,6 +169,7 @@ function isDepositInvoice(inv) {
 function billsWholeJob(inv) {
   if (!inv) return false;
   if (_tag(inv.kind) === 'final') return true;
+  if (_tag(inv.kind) === 'progress') return false; // one billing stage (progress-bills.js)
   if (inv.estimateId) return true;
   if (inv.source === 'record_payment') return true;
   const depC = _c(inv.depositAmount);
@@ -196,8 +197,11 @@ function invoiceSettlesJob(inv, lead, invoices) {
   const others = Array.isArray(invoices)
     ? invoicesForLead(invoices, L, inv.leadId || null, jobId).filter((o) => !(id && o.id != null && String(o.id) === id))
     : [];
-  const owing = others.find((o) => owedDollarsOf(o) > 0);
+  // A billing stage still in draft is money nobody has asked for yet, not money that isn't owed.
+  const owing = others.find((o) => owedDollarsOf(o) > 0 || (_tag(o.kind) === 'progress' && _tag(o.status) === 'draft' && _c(o.total) > _c(o.amountPaid)));
   if (owing) return { settles: false, reason: 'balance_owed', invoiceId: owing.id || null };
+  // A billing stage pays off its own stage. The job is paid off only once its final invoice is made and paid too.
+  if (_tag(inv.kind) === 'progress' && !others.some((o) => _tag(o.kind) === 'final' && _tag(o.status) === 'paid')) return { settles: false, reason: 'progress_invoice' };
   if (!billsWholeJob(inv)) {
     const jobValueCents = _c(L.jobValue);
     if (jobValueCents > 0) {

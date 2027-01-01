@@ -11,7 +11,8 @@
  * company staff. Photos go to Storage yard-signs/{uid}/…. Rules/maths are in
  * yard-signs-logic.js (window.NBDYardSignLogic).
  *
- * All yard signs share one QR code (the /inspect?utm_source=yard-sign page),
+ * Signs share one QR code (the /inspect?utm_source=yard-sign page) unless they
+ * have their own (yard-sign-codes.js, flag yardSignCodes, off by default),
  * so a yard-sign lead is credited to the nearest sign that was out when it
  * came in — shown as "N leads" on each sign.
  */
@@ -21,6 +22,7 @@
 
   const COL = 'yardSigns';
   const LG = () => window.NBDYardSignLogic;
+  const SC = () => (window.NBDSignCodes && window.NBDSignCodes.on() ? window.NBDSignCodes : null); // a code per sign (flag, off)
   let _signs = [];
   let _loaded = false;
   let _here = null;           // last known position (for pickup order)
@@ -120,13 +122,14 @@
         '<div class="ysx-fs12px-cm">' + (lead ? esc((lead.customerId ? lead.customerId + ' · ' : '') + leadName(lead)) + ' · ' : '') + (scheduled ? 'goes out ' : 'placed ') + esc(fmtDate(s.placedAt)) + ' · ' + esc(s.durationDays ? s.durationDays + ' days' : '') + '</div>' +
         '<div style="font-size:12px;font-weight:700;color:' + L.COLOR[st] + ';">' + esc(L.dueText(s)) + (live || scheduled ? ' · pickup ' + esc(fmtDate(s.dueAt)) : '') + (nLeads ? ' · <span class="ysx-cgreen">🎯 ' + nLeads + ' lead' + (nLeads === 1 ? '' : 's') + '</span>' : '') + '</div>' +
         (s.note ? '<div class="ysx-fs11px-cm">' + esc(s.note) + '</div>' : '') +
+        (SC() ? SC().rowHtml(s) : '') +
       '</div>' +
       (!ro ? '<div class="ysx-dflex-flecolumn-gap4px">' +
         (live ? '<button type="button" class="btn btn-orange btn-sm" data-ys-action="pickup" data-ys-id="' + esc(s.id) + '">✓ Picked up</button>' +
           '<button type="button" class="btn btn-ghost btn-sm" data-ys-action="extend" data-ys-id="' + esc(s.id) + '">+1 week</button>' +
           '<button type="button" class="btn btn-ghost btn-sm ysx-fs11px" data-ys-action="missing" data-ys-id="' + esc(s.id) + '">Missing</button>' : '') +
         // Edit (2026-09-30): address, pin, dates, customer, note, photo — or remove a mistaken sign.
-        '<button type="button" class="btn btn-ghost btn-sm ysx-fs11px" data-ys-action="edit" data-ys-id="' + esc(s.id) + '">✎ Edit</button>' +
+        '<button type="button" class="btn btn-ghost btn-sm ysx-fs11px" data-ys-action="edit" data-ys-id="' + esc(s.id) + '">✎ Edit</button>' + (SC() ? SC().buttonHtml(s) : '') +
       '</div>' : '') +
       '</div>';
   }
@@ -363,6 +366,7 @@
       '<div id="ysDue" class="ysx-fs12px-cm-mt4px"></div>' +
       '<label class="ysx-dblock-fs12px-m12px04px">' + (sign ? 'Replace the photo (optional)' : 'Photo of the sign in the yard <span class="ysx-cgold">(recommended)</span>') + '</label>' +
       '<input id="ysPhoto" type="file" accept="image/*" capture="environment">' +
+      (SC() ? SC().fieldHtml(_signs, sign) : '') +
       '<label class="ysx-dblock-fs12px-m12px04px">Note (optional)</label>' +
       '<input id="ysNote" type="text" maxlength="200" placeholder="e.g. left of driveway, HOA ok\'d" class="ysx-wd100" value="' + esc(sign ? sign.note || '' : '') + '">' +
       '<button type="button" class="btn btn-orange ysx-wd100-mt16px-jccenter" data-ys-action="save-place">' + (sign ? 'Save changes' : 'Save sign') + '</button>' +
@@ -453,6 +457,7 @@
       durationDays: days,
       note: ((document.getElementById('ysNote') || {}).value || '').trim().slice(0, 200),
     };
+    if (SC()) { const code = SC().picked(); if (code) fields.code = code; }
     const editing = _form.mode === 'edit' ? _signs.find((x) => x.id === _form.id) : null;
     // 1) The write. Only a failure HERE is "could not save".
     let saved;
@@ -573,7 +578,7 @@
   async function init() {
     if (!LG()) return;
     render();
-    await load();
+    await Promise.all([load(), SC() ? SC().load() : null]);
     render();
   }
 
@@ -591,6 +596,7 @@
       if (a === 'open-place') openPlace();
       else if (a === 'edit') openPlace(id);
       else if (a === 'remove') removeSign(id);
+      else if (a === 'qr') { if (SC()) SC().print(_signs.find((x) => x.id === id)); }
       else if (a === 'pin-missing') pinMissing(t);
       else if (a === 'close-place') closePlace();
       else if (a === 'gps') doGps();
