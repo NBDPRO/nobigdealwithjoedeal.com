@@ -1515,6 +1515,17 @@ window.NBDDocGen = {
     const typeName = row.typeName || (this.DOCUMENT_TYPES[type] || {}).name || 'Document';
     const lead = [window._currentLead, window._leadDoc].find((o) => o && (!o.id || o.id === leadId)) || {};
     const name = [lead.firstName, lead.lastName].filter(Boolean).join(' ') || lead.name || '';
+    // Over $25,000 with the address, tax or terms still open, a paper made earlier is read here, not signed
+    // (functions/signed-work.js heldReason, which refuses its link the same way).
+    const R = window.NBDDepositRule;
+    const est = ['contract', 'proposal', 'payment_agreement', 'work_authorization'].includes(type)
+      && [].concat(window._customerEstimates || [], window._estimates || []).find((e) => e && e.id === lead.primaryEstimateId);
+    if (R && est && est.signatureStatus !== 'signed') {
+      const plan = R.fromEstimate(est, { lead });
+      const held = plan.signHold
+        || ((est.depositPlan || {}).rule === 'address-hold' ? 'This estimate was saved without payment terms. Open it and save it again first.' : '');
+      if (held) return { held, opts: { leadId, docLabel: typeName, docType: type } };
+    }
     const consent = this._inPersonConsentFor(type, signers);
     let consentState = null;
     if (consent && !window.NBDPaperCert && window.ScriptLoader && typeof window.ScriptLoader.load === 'function') {

@@ -178,7 +178,7 @@
     var list = t.lines.map(function (l, i) {
       return { desc: l.text + (jobs[i] && jobs[i].text ? '\n' + jobs[i].text : ''), qty: qty ? qtyCell(l) : '', rate: '', cents: l.cents };
     });
-    return { list: list.concat(taxLine(t.taxPct, t.baseTaxCents)), show: { qty: qty, rate: false, total: true } };
+    return { list: list.concat(t.taxNote ? [{ desc: t.taxNote, qty: '', rate: '', cents: null }] : taxLine(t.taxPct, t.baseTaxCents)), show: { qty: qty, rate: false, total: true } };
   }
   function taxLine(pct, cents) { return cents > 0 ? [{ desc: 'Sales tax (' + pct + '%)', qty: '', rate: '', cents: cents }] : []; }
 
@@ -281,7 +281,8 @@
     var total = R && typeof R.estimateValue === 'function' ? R.estimateValue(est)
       : num(est.grandTotal != null ? est.grandTotal : est.total != null ? est.total : est.amount);
     // A Quick Quote's total is the sum of the lines printed above, as on its other papers.
-    pdf.text('Total: ' + money(quote ? quote.totals.baseTotalCents : centsOf(total)), right, y, { align: 'right' });
+    var beforeTax = quote && quote.totals.taxNote ? ' before sales tax' : '';   // the address and the state don't agree
+    pdf.text('Total' + beforeTax + ': ' + money(quote ? quote.totals.baseTotalCents : centsOf(total)), right, y, { align: 'right' });
     y += 8;
     // Billed at the company's minimum squares: said here only when no line above says it.
     var minNote = R && typeof R.minRoofNote === 'function' ? R.minRoofNote(est) : '';
@@ -317,7 +318,7 @@
         var optQty = anyQty(qt.options);
         table(qt.options.map(function (l) { return { desc: l.text, qty: optQty ? qtyCell(l) : '', cents: l.cents }; }).concat(taxLine(qt.taxPct, qt.optionTaxCents)), { qty: optQty, total: true });
         room(8);
-        type(11, P.primary, true); pdf.text('Total with option' + (qt.options.length > 1 ? 's' : '') + ': ' + money(qt.totalWithOptionCents), right, y, { align: 'right' });
+        type(11, P.primary, true); pdf.text('Total with option' + (qt.options.length > 1 ? 's' : '') + beforeTax + ': ' + money(qt.totalWithOptionCents), right, y, { align: 'right' });
         y += 8;
       }
       if (quote.paper && quote.paper.note) { para(quote.paper.note, 9, [60, 60, 60], wide, LINE_H); y += 2; }
@@ -338,6 +339,10 @@
       para(est.notes, 9, [60, 60, 60], wide, LINE_H);
     }
 
+    // Nothing to sign while the price or its terms wait for the address (Joe, 2026-12-31).
+    var later = quote ? quote.signLater : '';
+    if (later) { y += 6; para(later, 9, [60, 60, 60], wide, LINE_H); }
+    else {
     // Acceptance: the same sentence the builder's own estimate PDF prints
     // (functions/print/templates/estimate.hbs), so the two papers agree.
     y += 6;
@@ -355,6 +360,7 @@
     type(8, GREY);
     pdf.text('Homeowner signature' + (who ? ' (' + who + ')' : ''), LEFT, y);
     pdf.text('Date', 134, y);
+    }
 
     // Footer on every page
     var pages = pdf.getNumberOfPages();

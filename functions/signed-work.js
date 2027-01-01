@@ -40,6 +40,11 @@ const logger = { warn: (...a) => { try { require('firebase-functions/v2').logger
 const ALREADY_MSG = 'This can’t be signed here, because this work, or earlier work of the same kind, is already signed. If this is for extra work, ask your rep to send it again.';
 const HIDDEN_MSG = 'This estimate is no longer shared. Ask your rep for an update.';
 
+// Over $25,000 with an unclear address: the papers' own words (quick-quote-logic.js SIGN_LATER).
+const HELD_MSG = 'There is nothing to sign yet. Once we confirm the property address, we will send you an updated copy to sign.';
+// Papers signed on the estimate's price or terms, besides a contract and a proposal.
+const TERMS_DOC_TYPES = ['payment_agreement', 'work_authorization'];
+
 const okId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
 const ms = (v) => {
   if (v && typeof v.toMillis === 'function') return v.toMillis();
@@ -133,10 +138,28 @@ function replacedIds(d, jobStartMs) {
 }
 
 /**
+ * Why nothing may be signed on this estimate yet, or '': it is over $25,000 and its address, tax or terms are still
+ * open (deposit-plan-view.js noTermsReason; Joe, 2026-12-31). Rep-facing words. With no estimateId the paper is judged
+ * by the customer's main estimate, unless that one is already signed. `get` as in `refusal`.
+ */
+async function heldReason(db, get, { leadId, lead, estimateId }) {
+  const id = okId(estimateId) ? estimateId : (lead || {}).primaryEstimateId;
+  if (!okId(id)) return '';
+  const s = await get(db.doc(`estimates/${id}`));
+  const est = s && s.exists ? (s.data() || {}) : null;
+  if (!est || est.deleted === true || (est.leadId && est.leadId !== leadId)) return '';
+  if (id !== estimateId && PAS.estimateIsSigned(est) && !require('./customer-estimate-rows').hasUnsignedChanges(est)) return '';
+  const price = Number(est.grandTotal != null ? est.grandTotal : est.total);
+  return require('./deposit-plan-view').noTermsReason(est, lead, Math.round((price || 0) * 100));
+}
+
+/**
  * May this offer still be signed? null = yes, else { status, code, reason, message }.
  * `reason` is the word the signing pages already know (esign-sign.js, sign-page.js).
  *   get  ref or query → snapshot: `(x) => x.get()` when a page loads, `(x) => tx.get(x)` when it is signed
- *   o    { leadId, ownerUid, key, docId?, route: 'deal'|'esign'|'contract', estimateId, madeMs }
+ *   o    { leadId, ownerUid, key, docId?, route: 'deal'|'esign'|'contract'|'terms', estimateId, madeMs }
+ * A held price (heldReason) stops every route but the package page, which can be read and has its own check
+ * (deal-terms-hold.js). 'terms' = a paper that is not an offer: only the hold is asked.
  * Throws when a read fails: a signature is not taken on a guess.
  */
 async function refusal(db, get, o) {
@@ -144,6 +167,9 @@ async function refusal(db, get, o) {
   const ls = await get(db.doc(`leads/${o.leadId}`));
   const lead = ls && ls.exists ? (ls.data() || {}) : null;
   if (!lead) return null;   // each route decides for itself what a missing customer means
+  const held = o.route === 'deal' ? '' : await heldReason(db, get, { leadId: o.leadId, lead, estimateId: o.estimateId });
+  const hold = held ? { status: 409, code: 'terms_held', reason: 'terms_held', message: HELD_MSG } : null;
+  if (o.route === 'terms') return hold;
   const d = await load(db, get, o.leadId, lead, o.ownerUid);
   const est = d.estimates.find((e) => e.id === o.estimateId) || null;
   if (isHidden(est)) return { status: 410, code: 'not_shared', reason: 'revoked', message: HIDDEN_MSG };
@@ -151,7 +177,7 @@ async function refusal(db, get, o) {
     key: o.key, docId: o.docId, route: o.route, estimateId: o.estimateId || null, madeMs: ms(o.madeMs),
     trades: est ? JW.tradesOfEstimate(est) : [], separate: !!est && est.separateWork === true,
   }, signedOn(d), d.jobStartMs);
-  return hit ? { status: 410, code: 'already_signed', reason: 'signed', message: ALREADY_MSG, with: hit } : null;
+  return hit ? { status: 410, code: 'already_signed', reason: 'signed', message: ALREADY_MSG, with: hit } : hold;
 }
 
 /** For a page that is only being opened: a failed read serves the page, the signature itself is checked again. */
@@ -179,6 +205,8 @@ const offerOf = {
   link: (t, id) => (CONTRACT_DOC_TYPES.includes(t.docType || (t.priceSnapshot ? 'contract' : '')) ? { leadId: t.leadId, ownerUid: t.ownerUid, key: 'link:' + id, docId: t.docId, route: 'contract',
     estimateId: t.priceSnapshot && okId(t.priceSnapshot.estimateId) ? t.priceSnapshot.estimateId : null,
     madeMs: ms(t.priceSnapshot && t.priceSnapshot.mintedAtMs) || ms(t.mintedAt) } : null),
+  /** A link to a paper signed on the price that is not an offer itself: asked about the hold only. */
+  terms: (t) => (TERMS_DOC_TYPES.includes(t.docType) ? { leadId: t.leadId, ownerUid: t.ownerUid, route: 'terms', estimateId: null } : null),
 };
 
 /**
@@ -254,4 +282,4 @@ async function refusalAtSend(db, { leadId, lead, ownerUid, estimateId, separateW
     + '. If this estimate replaces it, don’t send it: a signed paper can’t be changed, and any change to signed work goes on a change order. If it is separate work, confirm that and send it.';
 }
 
-module.exports = { signedOn, conflict, replacedIds, jobStart, load, refusal, refusalOnLoad, refusalError, refusalAtSend, closeReplaced, showAgain, offerOf, isShared, isHidden, isOfferEnvelope, ALREADY_MSG, HIDDEN_MSG };
+module.exports = { heldReason, TERMS_DOC_TYPES, HELD_MSG, signedOn, conflict, replacedIds, jobStart, load, refusal, refusalOnLoad, refusalError, refusalAtSend, closeReplaced, showAgain, offerOf, isShared, isHidden, isOfferEnvelope, ALREADY_MSG, HIDDEN_MSG };

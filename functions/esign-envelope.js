@@ -545,6 +545,12 @@ exports.sendEsignEnvelope = onCall(
     if (env.status === 'completed') {
       throw new HttpsError('failed-precondition', 'This envelope is already signed.');
     }
+    // A contract on a price whose address, tax or terms are still open waits, an uploaded one too (signed-work.js heldReason).
+    if (SWK.isOfferEnvelope(env) && env.leadId) {
+      const ls = await db.doc(`leads/${env.leadId}`).get();
+      const held = ls.exists && await SWK.heldReason(db, (x) => x.get(), { leadId: env.leadId, lead: ls.data() || {}, estimateId: env.estimateId });
+      if (held) throw new HttpsError('failed-precondition', held);
+    }
     if (env.status === 'voided') {
       throw new HttpsError('failed-precondition', 'This envelope was voided. Start a new one to send it again.');
     }
@@ -746,7 +752,10 @@ exports.sendEstimateEnvelope = onCall(
     // seller on a 3-day cancellation notice is worse than not sending.
     const sellerName = ESL.senderName(companyName, lead.companyId || lead.userId);
     if (!sellerName) throw new HttpsError('failed-precondition', CW.SELLER_NAME_REQUIRED_MSG);
-    const { safeDepositPlan } = require('./deposit-plan-view');
+    const { safeDepositPlan, noTermsReason } = require('./deposit-plan-view');
+    // Over $25,000 with no clear state there are no payment terms, and nobody signs a contract without them (2026-12-31).
+    const noTerms = noTermsReason(est, lead, Math.round(price * 100));
+    if (noTerms) throw new HttpsError('failed-precondition', noTerms);
     const { tierApplies } = require('./customer-estimate-rows');
     const timeZone = KyLaw.resolveTimeZone(profile);
     // A quote past its last day is refused here, before a contract is built or saved (mintSignerLink checks again).

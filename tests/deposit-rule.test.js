@@ -1339,6 +1339,113 @@ function closeBoardPage(price, mode, deductible, ohio) {
       (ohHtml.match(/class="tier-deposit">[^<]*<strong>[^<]*/g) || []).join(' | '));
   }
 
+  // ══════════════════════════════════════════════════════════════════
+  section('14. OVER $25,000 WITH NO CLEAR STATE — no payment terms on any paper (Joe, 2026-12-31)');
+  // ══════════════════════════════════════════════════════════════════
+  // The deposit was 50% with, at most, a note to the rep: over Ohio's 10% (ORC
+  // 4722.04) if the job is in Ohio. No stand-in 10%: nothing until the address is right.
+  {
+    const OHA = '1 Elm St, Dayton, OH 45402', KYA = '1 Elm St, Florence, KY 41042', SAYS = 'Payment terms will be added once we confirm the property address.';
+    const money = /\$15,000|50%|10%|due before work begins|due at signing|on completion/i;
+    const LEADS = [{ address: '1 Elm St' }, { address: OHA, state: 'KY' }, { address: OHA, state: 'Kentucky' }, { address: '1 Elm St, Dayton, OH 41042' }, { address: '1 Elm St, Florence, KY 45402' },
+      { address: KYA, state: 'OH' }, { address: OHA, state: 'IN' }, { address: '1 Elm St', state: 'KY', zip: '45402' }, { address: OHA }, { address: OHA, state: 'Ohio' }, { address: KYA, state: 'KY' }, { address: '1 Elm St', zip: '45402' }, { address: '1 Elm St, Austin, TX 78701' }];
+    const planOf = (lead, total, o) => R.fromEstimate(Object.assign({ grandTotal: total || 30000, mode: 'cash', addr: lead.address }, o), { lead });
+    const holds = (p) => p.rule === 'address-hold' && p.addressHold === true && p.depositCents === 0 && p.rows.length === 0 && p.summary === SAYS && p.terms === SAYS;
+    ok('no state, or Ohio beside another state: held. A clear one is not', LEADS.map((l) => holds(planOf(l))).join() === 'true,true,true,true,true,true,true,true,false,false,false,false,false', LEADS.map((l) => planOf(l).rule).join());
+    const QQ = require(path.join(ROOT, 'docs/pro/js/quick-quote-logic.js'));
+    ok('Quick Quote holds exactly the same jobs', LEADS.every((l) => (QQ.buildModel({ lines: [{ text: 'Roof', price: '30000' }], lead: l }).terms.kind === 'unclear') === holds(planOf(l))));
+    ok('$25,000.00 is as before; a cent more is held', planOf(LEADS[0], 25000).depositCents === 1250000 && holds(planOf(LEADS[0], 25000.01)));
+    ok('a typed deposit does not bring terms back, and is kept for when the address is right', holds(planOf(LEADS[0], 30000, { depositPctOverride: 5 })) && planOf({ address: KYA }, 30000, { depositPlan: R.toStored(planOf(LEADS[0], 30000, { depositPctOverride: 5 })) }).depositCents === 150000);
+    ok('a country or stray punctuation after the address changes nothing', [', USA', ', U.S.A.', ', US', ', U.S.', ', United States', ', United States of America', ', America', ',', ';', '!', '..', ', USA,', ', U.S.A.;', ' (USA)', ', United States of America,'].every((end) => {
+      const plan = (address, lead) => R.fromEstimate({ mode: 'cash', grandTotal: 30000 }, { address: address + end, lead: lead || {} });
+      return plan('1 Elm St, Florence, Ohio 41042').addressHold === true && plan('1 Elm St, Florence, Ohio', { zip: '41042' }).addressHold === true
+        && plan('1 Elm St, Dayton, Ohio 45402').depositCents === 300000 && plan('1 Elm St, Florence, Kentucky 41042').depositCents === 1500000
+        && plan('1 Elm St, Florence, Kentucky', { zip: '45202', claimNumber: 'CLM-1' }).depositCents === 0 && plan('1 Elm St, Florence, Kentucky', { zip: '45202', claimNumber: 'CLM-1' }).kyHold === true;
+    }));
+    ok('the rep is told what to fix', /has no state/.test(planOf(LEADS[0]).repNote) && /don’t agree on the state/.test(planOf(LEADS[1]).repNote) && !/ORC|10%/.test(planOf(LEADS[1]).repNote));
+    ok('a job that may be Kentucky insurance keeps "Nothing is due at signing"', LEADS.slice(0, 2).every((l) => /^Nothing is due at signing\./.test(planOf(Object.assign({ claimNumber: 'CLM-1' }, l)).summary)));
+    ok('…and nothing is signed on it: the plan says why, in both twins', [R, require(path.join(ROOT, 'functions/deposit-rule.js'))].every((X) => LEADS.every((l, i) => {
+      const p = X.fromEstimate({ grandTotal: 30000, mode: 'insurance', addr: l.address }, { lead: l }), clear = i > 7;
+      return !!p.signHold === !clear && (clear || p.repNote.indexOf(p.signHold) === 0) && (!p.kyHold || (p.rule === 'insurance-ky' && p.depositCents === 0 && p.rows.length === 3));
+    })));
+    ok('…at $25,000.00 it is as before', !R.fromEstimate({ grandTotal: 25000, mode: 'insurance', addr: '1 Elm St' }, { lead: LEADS[0] }).signHold);
+    ok('Ohio beside Indiana on an insurance job is held', holds(planOf({ address: OHA, state: 'IN' }, 30000, { mode: 'insurance' })));
+    ok('a caller that passes no location at all is as before', R.compute({ total: 30000, mode: 'cash' }).depositCents === 1500000);
+    const stored = R.toStored(planOf(LEADS[0]));
+    const { safeDepositPlan: sdp, noTermsReason } = require(path.join(ROOT, 'functions/deposit-plan-view.js'));
+
+    // Papers a homeowner reads.
+    const seen = await renderEstimateView({ id: 'e', number: 'E', name: 'Roof', grandTotal: 30000, subtotal: 30000, tax: 0, depositPlan: sdp({ grandTotal: 30000, depositPlan: stored }), rows: [] });
+    ok('customer page: the sentence and no amount', stripTags(seen).includes(SAYS) && !money.test(stripTags(seen).split('Payment terms').slice(1).join('')), stripTags(seen).slice(-300));
+    const card = stripTags(portalBlock({ depositPlan: sdp({ grandTotal: 30000, depositPlan: stored }) }));
+    ok('portal card: the same', card.includes(SAYS) && !money.test(card), card);
+    const deal = closeBoardPage(30000, 'cash', 0, { address: '1 Elm St' });
+    const dealLines = (deal.match(/<div class="tier-deposit">[^\n]*?<\/div>/g) || []).map(stripTags);
+    ok('deal page: every package says it, none asks for money', dealLines.length >= 3 && dealLines.every((l) => l === 'Payment terms: Added once we confirm the property address'), dealLines.join(' | '));
+    ok('…positive control: a clear Ohio address asks 10%', /<strong>\$3,000<\/strong>/.test(closeBoardPage(30000, 'cash', 0, { address: OHA })));
+    const big = (addr) => Object.assign(savedDocFor({ mode: 'cash', total: 30000 }, 'est_nostate'), { addr });
+    const prev = [W._leads, W._estimates];
+    W._leads = [{ id: 'lead_est_nostate', firstName: 'No', lastName: 'State', address: '1 Elm St' }];
+    W._estimates = [JSON.parse(JSON.stringify(big('1 Elm St')))];
+    V2.rehydrateFromSaved('est_nostate');
+    const est = V2.effectiveEstimate();
+    const rq = FIN.formatEstimate(est, 'retail-quote', { customer: { name: 'No State', address: '1 Elm St', leadId: 'lead_est_nostate' }, estimate: { number: 'E', date: '2026-12-31', preparedBy: 'Joe' } });
+    ok('Build Estimate: the quote prints the total and the sentence, with no payment rows', holds(est.depositPlan) && quoteRows(rq.html).length === 0 && /PROJECT TOTAL/.test(rq.html) && stripTags(rq.html).includes(SAYS) && !/50% deposit|\$15,000/.test(stripTags(rq.html)), est.depositPlan && est.depositPlan.rule);
+    const jt = JT.buildEstimatePayload({ totals: { total: 30000, mode: 'cash', lines: [] }, measurements: {} }, { owner: 'No State', addr: '1 Elm St' });
+    ok('Job Templates: the saved estimate is held', jt.depositPlan.rule === 'address-hold' && Number(jt.deposit) === 0);
+
+    // Papers a homeowner signs.
+    const L0 = { address: '1 Elm St', zip: '', state: '' };
+    for (const type of ['contract', 'payment_agreement']) {
+      const said = []; const was = DOCS.sandbox.showToast;
+      DOCS.sandbox.showToast = DOCS.win.showToast = (m) => said.push(String(m));
+      const r = await preflight(type, big('1 Elm St'), L0);
+      DOCS.sandbox.showToast = DOCS.win.showToast = was;
+      ok(type + ': not made, and the rep is told why', r.data === null && r.stayedOpen === true && said.some((x) => /no payment terms print/.test(x)), said.join(' | '));
+    }
+    for (const [why, est] of [['insurance', Object.assign(big('1 Elm St'), { mode: 'insurance' })], ['insurance, only a package over', Object.assign(big('1 Elm St'), { mode: 'insurance', total: 20000, grandTotal: 20000, prices: { good: 20000, best: 30000 } })]]) for (const type of ['contract', 'work_authorization']) {
+      const said = []; const was = DOCS.sandbox.showToast;
+      DOCS.sandbox.showToast = DOCS.win.showToast = (m) => said.push(String(m));
+      const r = await preflight(type, est, L0, ({ st }) => { if (type === 'work_authorization') st.values.authorizedBy = 'Pat Sample'; });
+      DOCS.sandbox.showToast = DOCS.win.showToast = was;
+      ok(why + ', ' + type + ': not made either', r.data === null && r.stayedOpen === true && said.some((x) => /nothing can be signed yet/.test(x)), said.join(' | '));
+    }
+    ok('…fix the address on the form and it is made, at Ohio\'s 10%', await (async () => {
+      const r = await preflight('contract', big('1 Elm St'), L0, ({ st }) => { st.values.address = OHA; });
+      return !!r.data && r.data.depositPlan.depositCents === 300000 && /\$3,000/.test(r.html);
+    })());
+    const lead1 = { address: '1 Elm St' };
+    ok('e-sign: refused, also for an estimate saved with the old 50%', /no payment terms print/.test(noTermsReason({ grandTotal: 30000, mode: 'cash', addr: '1 Elm St', depositPlan: { rule: 'cash-percent' } }, lead1, 3000000)) &&
+      noTermsReason({ grandTotal: 30000, mode: 'cash', addr: OHA }, { address: OHA }, 3000000) === '' && noTermsReason({ grandTotal: 9000, mode: 'cash', addr: '1 Elm St' }, lead1, 900000) === '');
+    ok('e-sign: address fixed but the estimate not saved again: refused, and it says so', /save it again/.test(noTermsReason({ grandTotal: 30000, mode: 'cash', addr: OHA, depositPlan: stored }, { address: OHA }, 3000000)));
+
+    // Invoices.
+    let cap = null;
+    const invEst = Object.assign(big('1 Elm St'), { leadId: 'lead_est_nostate' });
+    Object.assign(W, { _db: {}, doc: () => ({}), collection: () => ({}), getDoc: async () => ({ exists: () => true, id: 'est_nostate', data: () => JSON.parse(JSON.stringify(invEst)) }),
+      addDoc: async (_c, data) => { cap = data; return { id: 'inv_ns' }; }, getDocs: async () => ({ empty: true, size: 0, forEach() {}, docs: [] }), query: () => ({}), where: () => ({}) });
+    let err = null;
+    try { await IP.createInvoiceFromEstimate('est_nostate'); } catch (e) { err = e; }
+    ok('invoice: a draft that bills nothing, with no "Net 7"', !err && !!cap && Number(cap.depositAmount) === 0 && cap.awaitingCarrierNumbers === true && cap.awaitingAddress === true && cap.terms === SAYS && R.chargeDueNow(cap).chargeCents === 0, (err && err.message) || (cap && cap.terms));
+    ok('…it cannot be sent, and the reason is the address', !!cap && /has no state/.test(IP.sendHeldReason(cap)) && /Create Invoice again/.test(IP.sendHeldReason(cap)));
+    [W._leads, W._estimates] = prev;
+    const IC = require(path.join(ROOT, 'functions/invoice-charge.js'));
+    const bal = IC.portalBalanceCard(cap || {}, 'https://pay.example.test/x', null);
+    ok('the portal shows nothing due and no pay link, for the address', bal.amountCents === 0 && bal.stripePaymentLink === null && bal.kind === 'awaiting' && bal.address === true, JSON.stringify(bal));
+    // The customer page's own lines for each, run from portal.js.
+    const from = PORTAL_SRC.indexOf('const steps = scheduled'), to = PORTAL_SRC.indexOf('\n          ];', from) + 13;
+    const linesFor = (card) => vm.runInNewContext(PORTAL_SRC.slice(from, to) + '\nsteps.join(" ")', { bal: card, scheduled: false, held: false, next: '', esc });
+    const ins = IC.portalBalanceCard({ total: 30000, balanceDue: 30000, awaitingCarrierNumbers: true }, '', null);
+    ok('…and says so in words, while an insurance invoice keeps its own', linesFor(bal) === 'We are confirming your property address. Your payment terms will be added once we do.' && /carrier/.test(linesFor(ins)) && !/address/.test(linesFor(ins)), linesFor(bal) + ' | ' + linesFor(ins));
+    const DDL = require(path.join(ROOT, 'functions/deposit-draft-logic.js'));
+    const dd = DDL.decideDepositDraft({ leadId: 'L1', event: 'deal_accepted', sourceId: 'd', estimateId: 'E1', nowMs: 1, lead: { userId: 'u1', companyId: 'u1', stage: 'contract_signed', address: '1 Elm St' },
+      est: { leadId: 'L1', userId: 'u1', mode: 'cash', addr: '1 Elm St', grandTotal: 30000, subtotal: 30000, tax: 0, taxRate: 0, rows: [{ desc: 'Roof', total: 30000, retailTotal: 30000, quantity: 1, unit: 'EA' }] } });
+    ok('no deposit invoice is drafted on signing', dd.action === 'skip' && dd.reason === 'address_not_clear', dd.reason);
+    const RTB = require(path.join(ROOT, 'docs/pro/js/ready-to-build.js'));
+    const row = RTB.evaluate({ stage: 'contract_signed', jobValue: 30000, address: '1 Elm St' }, { estimates: [], collectedCents: 0, orders: [], nowMs: 1 }).rows.filter((x) => x.key === 'deposit')[0];
+    ok('Ready to build asks for the address, never "None due"', row.state === 'todo' && /address/.test(row.hint), JSON.stringify(row));
+  }
+
   console.log('\n──────────────────────────────────────────────────');
   console.log(passed + ' passed, ' + failed + ' failed');
   if (failed) { console.log('FAILURES: ' + fails.length); process.exit(1); }

@@ -718,6 +718,12 @@ exports.createSignRequest = onCall(
       }
     }
 
+    // Over $25,000 with the address, tax or terms still open, nothing goes out to sign, a paper made earlier included.
+    if (isContract || SWK.TERMS_DOC_TYPES.includes(docMeta.type)) {
+      const held = await SWK.heldReason(db, (x) => x.get(), { leadId, lead });
+      if (held) throw new HttpsError('failed-precondition', held);
+    }
+
     // The customer already signed for this kind of work: the rep says whether this is separate (signed-work.js).
     if (quote && priceSnapshot) {
       const overlap = await SWK.refusalAtSend(db, { leadId, lead, ownerUid: quote.userId, estimateId: priceSnapshot.estimateId, separateWork: d.separateWork, by: uid });
@@ -990,7 +996,7 @@ exports.getSignDocument = onRequest(
     if (closed) { res.status(410).json({ error: closed.error, reason: closed.reason }); return; }
 
     // The same work already signed on another document, or an estimate no longer shared (signed-work.js).
-    const offer = SWK.offerOf.link(tok, token);
+    const offer = SWK.offerOf.link(tok, token) || SWK.offerOf.terms(tok);
     const refused = offer && await SWK.refusalOnLoad(db, offer);
     if (refused) { res.status(refused.status).json({ error: refused.message, reason: refused.reason }); return; }
 
@@ -1314,7 +1320,7 @@ exports.submitSignature = onRequest(
           const e = new Error('unverified'); e._http = 409; e._msg = 'This document changed while you were signing. Please reload the page.'; e._reason = 'changed'; throw e;
         }
         // One signature for one piece of work, read with this transaction's own reads (signed-work.js).
-        const offer = SWK.offerOf.link(t, token);
+        const offer = SWK.offerOf.link(t, token) || SWK.offerOf.terms(t);
         const refused = offer && await SWK.refusal(db, (x) => tx.get(x), offer);
         if (refused) throw SWK.refusalError(refused);
         tx.update(tokRef, { status: 'signed', signedAt: FieldValue.serverTimestamp(),

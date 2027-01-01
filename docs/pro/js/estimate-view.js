@@ -392,7 +392,7 @@
           if (l.quantity != null) {
             html += '<span class="ev-line-qty">' + escHtml(String(l.quantity)) + ' ' + escHtml(l.unit || '') + '</span>';
           }
-          html +=   '<span class="ev-line-amt">' + (est.pricePending ? '' : money(l.lineTotal || l.amount || 0)) + '</span>';
+          html +=   '<span class="ev-line-amt">' + (est.pricePending || l.noAmount ? '' : money(l.lineTotal || l.amount || 0)) + '</span>';
           html += '</li>';
         });
         html += '</ul>';
@@ -431,7 +431,7 @@
 
     if (!choosing) {
     html += '<div class="ev-grand">';
-    html +=   '<span class="ev-grand-lbl">Project Total</span>';
+    html +=   '<span class="ev-grand-lbl">Project Total' + (quote && quote.beforeTax ? ' before sales tax' : '') + '</span>';
     html +=   noTotal ? '<span class="ev-grand-note">' + noTotal + '</span>' : '<span class="ev-grand-val">' + money(total) + '</span>';
     html += '</div>';
     }
@@ -441,7 +441,7 @@
       if (quote.optionCount > 0) {
         html += '<h2 class="ev-section-title">Optional add-on' + many + '</h2>';
         html += '<p class="ev-pay-terms">Not included in the total above.</p><ul class="ev-line-list">';
-        (quote.options || []).concat([{ name: 'Total with option' + many, lineTotal: quote.totalWithOption }]).forEach(function (o) {
+        (quote.options || []).concat([{ name: 'Total with option' + many + (quote.beforeTax ? ' before sales tax' : ''), lineTotal: quote.totalWithOption }]).forEach(function (o) {
           html += '<li class="ev-line"><span class="ev-line-name">' + escHtml(o.name) + '</span><span class="ev-line-amt">' + money(o.lineTotal) + '</span></li>';
         });
         html += '</ul>';
